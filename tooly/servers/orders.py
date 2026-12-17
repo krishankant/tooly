@@ -6,6 +6,10 @@ Run it over stdio (an MCP client starts it as a subprocess):
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
+
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -36,6 +40,52 @@ def lookup_order(order_id: str) -> str:
     if order is None:
         raise ToolError(f"no order {order_id}; order ids look like K-1001")
     return _describe(order)
+
+
+_CURSOR_ERROR = "cursor does not match this query; call again without a cursor"
+
+
+def _query_key(email: str, status: str | None) -> str:
+    return hashlib.sha256(f"{email}|{status}".encode()).hexdigest()[:12]
+
+
+def _make_cursor(offset: int, key: str) -> str:
+    return base64.urlsafe_b64encode(json.dumps({"o": offset, "q": key}).encode()).decode()
+
+
+def _read_cursor(cursor: str, key: str) -> int:
+    try:
+        data = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        offset = int(data["o"])
+    except (ValueError, KeyError, TypeError):
+        raise ToolError(_CURSOR_ERROR) from None
+    if data.get("q") != key or offset < 0:
+        raise ToolError(_CURSOR_ERROR)
+    return offset
+
+
+@server.tool()
+def list_orders(email: str, status: str | None = None, limit: int = 5, cursor: str | None = None) -> str:
+    """List a customer's orders by their email address, oldest first, optionally only those with a
+    status (processing, shipped or delivered). Returns at most `limit` orders; if there are more,
+    the reply ends with next_cursor: pass it back as `cursor` to get the next page."""
+    email = email.strip().lower()
+    key = _query_key(email, status)
+    matches = [o for o in load_seed()["orders"]
+               if o["email"] == email and (status is None or o["status"] == status)]
+    if not matches:
+        return f"no orders for {email}" + (f" with status {status}" if status else "")
+    start = _read_cursor(cursor, key) if cursor else 0
+    limit = max(1, min(limit, 20))
+    page = matches[start:start + limit]
+    if not page:
+        raise ToolError(_CURSOR_ERROR)
+    lines = [_describe(o) for o in page]
+    end = start + len(page)
+    lines.append(f"showing {start + 1}–{end} of {len(matches)}")
+    if end < len(matches):
+        lines.append(f"next_cursor: {_make_cursor(end, key)}")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":

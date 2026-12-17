@@ -1,0 +1,20 @@
+{"question": "Where is my order K-1003?", "expected_tool": "lookup_order", "expected_args": {"order_id": "K-1003"}}
+{"question": "Has K-1004 shipped yet?", "expected_tool": "lookup_order", "expected_args": {"order_id": "K-1004"}}
+{"question": "What did I buy in order K-1006?", "expected_tool": "lookup_order", "expected_args": {"order_id": "K-1006"}}
+{"question": "How much was order K-1002 in total?", "expected_tool": "lookup_order", "expected_args": {"order_id": "K-1002"}}
+{"question": "Can you check the status of K-1008 for me?", "expected_tool": "lookup_order", "expected_args": {"order_id": "K-1008"}}
+{"question": "I got order K-1007, when was it delivered?", "expected_tool": "lookup_order", "expected_args": {"order_id": "K-1007"}}
+{"question": "Is K-1001 delivered?", "expected_tool": "lookup_order", "expected_args": {"order_id": "K-1001"}}
+{"question": "What orders have I placed? My email is ana.ruiz@mail.example", "expected_tool": "list_orders", "expected_args": {"email": "ana.ruiz@mail.example"}}
+{"question": "Show me everything ordered by chen.li@mail.example", "expected_tool": "list_orders", "expected_args": {"email": "chen.li@mail.example"}}
+{"question": "I'm ben.okafor@mail.example, which of my orders are still processing?", "expected_tool": "list_orders", "expected_args": {"email": "ben.okafor@mail.example", "status": "processing"}}
+{"question": "List the delivered orders for dana.wells@mail.example", "expected_tool": "list_orders", "expected_args": {"email": "dana.wells@mail.example", "status": "delivered"}}
+{"question": "I forgot my order number. My email is eli.novak@mail.example, what did I order?", "expected_tool": "list_orders", "expected_args": {"email": "eli.novak@mail.example"}}
+{"question": "Which orders has ana.ruiz@mail.example had shipped?", "expected_tool": "list_orders", "expected_args": {"email": "ana.ruiz@mail.example", "status": "shipped"}}
+{"question": "How many days do I have to return something?", "expected_tool": "search_policies", "expected_args": {}}
+{"question": "Do you ship to Canada?", "expected_tool": "search_policies", "expected_args": {}}
+{"question": "What does the warranty on tents cover?", "expected_tool": "search_policies", "expected_args": {}}
+{"question": "Can I get a refund if the item was used?", "expected_tool": "search_policies", "expected_args": {}}
+{"question": "How do I pick the right sleeping bag size?", "expected_tool": "search_policies", "expected_args": {}}
+{"question": "How long does standard shipping take?", "expected_tool": "search_policies", "expected_args": {}}
+{"question": "Who pays for return shipping?", "expected_tool": "search_policies", "expected_args": {}}
