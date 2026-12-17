@@ -69,7 +69,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | 00 | [Why tools need a protocol](concepts/00-why-a-protocol.md) | — (one tool copied into two apps) | ready |
 | 01 | [Tool calling in one chapter](concepts/01-tool-calling.md) | the agent loop, with a local tool | ready |
-| 02 | [MCP on the wire](concepts/02-mcp-on-the-wire.md) | a raw exchange with a server, by hand | coming |
+| 02 | [MCP on the wire](concepts/02-mcp-on-the-wire.md) | a raw exchange with a server, by hand | ready |
 | 03 | First server | the orders server; the agent uses it | coming |
 | 04 | Resources and prompts | the docs server: three ways to reach a policy | coming |
 | 05 | Designing tools models use well | error results, paging, a measured wording test | coming |
