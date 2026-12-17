@@ -1,0 +1,62 @@
+[
+  {
+    "sku": "TEN-RDG2",
+    "name": "Ridge 2 tent",
+    "price": 249.0,
+    "in_stock": 4
+  },
+  {
+    "sku": "TEN-SUM3",
+    "name": "Summit 3 tent",
+    "price": 389.0,
+    "in_stock": 0
+  },
+  {
+    "sku": "PAK-TAL45",
+    "name": "Talus 45 backpack",
+    "price": 139.0,
+    "in_stock": 12
+  },
+  {
+    "sku": "BAG-ASP5",
+    "name": "Aspen -5 sleeping bag",
+    "price": 189.0,
+    "in_stock": 7
+  },
+  {
+    "sku": "STV-EMB",
+    "name": "Ember stove",
+    "price": 59.0,
+    "in_stock": 20
+  },
+  {
+    "sku": "JKT-CIR",
+    "name": "Cirrus rain jacket",
+    "price": 165.0,
+    "in_stock": 3
+  },
+  {
+    "sku": "LMP-TRL",
+    "name": "Trail headlamp",
+    "price": 34.0,
+    "in_stock": 30
+  },
+  {
+    "sku": "POL-TRK",
+    "name": "Trekking poles",
+    "price": 89.0,
+    "in_stock": 0
+  },
+  {
+    "sku": "SCK-MER",
+    "name": "Merino socks",
+    "price": 8.0,
+    "in_stock": 100
+  },
+  {
+    "sku": "GRD-SHT",
+    "name": "Groundsheet",
+    "price": 29.0,
+    "in_stock": 9
+  }
+]

@@ -18,11 +18,14 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import urlencode
 
+import anyio
+import httpx
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
+from tooly.auth.cimd import Refused, client_from_metadata, is_metadata_url
 from tooly.auth.exchange import ACCESS_TOKEN_TYPE, EXCHANGE_GRANT, GATEWAY_CLIENT_ID
 from tooly.auth.tokens import TokenSigner
 from tooly.auth.users import CLIENTS, USERS
@@ -52,11 +55,15 @@ def _s256(verifier: str) -> str:
 
 def build_auth_app(signer: TokenSigner, issuer: str, resources: list[str],
                    now: Callable[[], float] = time.time, ttl_s: int = TOKEN_LIFETIME_S,
-                   gateway_resource: str | None = None, gateway_secret: str | None = None) -> Starlette:
+                   gateway_resource: str | None = None, gateway_secret: str | None = None,
+                   http: httpx.Client | None = None) -> Starlette:
     """The auth server's web app. `resources` are the MCP servers it will issue tokens for.
 
     With `gateway_resource` and `gateway_secret`, the gateway (client `tooly-gateway`) may trade
     a user's token for the gateway for a token for one upstream (token exchange, RFC 8693).
+
+    With `http`, a client_id that is a URL is a Client ID Metadata Document, fetched with it on
+    every login (chapter 14).
     """
     grants: dict[str, _Grant] = {}
 
@@ -68,12 +75,20 @@ def build_auth_app(signer: TokenSigner, issuer: str, resources: list[str],
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code"] + ([EXCHANGE_GRANT] if gateway_secret else []),
             "code_challenge_methods_supported": ["S256"],
+            "client_id_metadata_document_supported": http is not None,
             "scopes_supported": sorted({s for u in USERS.values() for s in u.allowed_scopes}),
         })
 
     async def authorize(request: Request):
         q = request.query_params
-        client = CLIENTS.get(q.get("client_id", ""))
+        client_id = q.get("client_id", "")
+        if http is not None and is_metadata_url(client_id):
+            try:
+                client = await anyio.to_thread.run_sync(client_from_metadata, http, client_id)
+            except Refused as why:
+                return _error("invalid_client", f"client metadata document refused: {why}")
+        else:
+            client = CLIENTS.get(client_id)
         if client is None:
             return _error("invalid_client", "unknown client_id")
         if q.get("redirect_uri") not in client.redirect_uris:

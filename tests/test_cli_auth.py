@@ -183,3 +183,20 @@ def test_gateway_pins_and_approve(monkeypatch, tmp_path, capsys):
     assert store.pin_of("vendor.track_parcel").state == "approved"
     assert main(["gateway", "approve", "nope.nothing"]) == 1
     assert "no pin named nope.nothing" in capsys.readouterr().err
+
+
+def test_auth_server_accepts_client_metadata_documents(monkeypatch, tmp_path):
+    import uvicorn
+    from starlette.testclient import TestClient
+    from tooly.cli import main
+    apps = []
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    monkeypatch.setattr(uvicorn, "run", lambda app, **k: apps.append(app))
+    assert main(["auth-server"]) == 0
+    meta = TestClient(apps[0]).get("/.well-known/oauth-authorization-server").json()
+    assert meta["client_id_metadata_document_supported"] is True
+
+
+def test_default_resources_include_public_stock_server():
+    from tooly.cli import DEFAULT_RESOURCES
+    assert "http://127.0.0.1:8020/mcp" in DEFAULT_RESOURCES

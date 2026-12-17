@@ -25,7 +25,7 @@ from tooly.state import var_dir
 SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs", "tickets": "tooly.servers.tickets",
            "inventory": "tooly.servers.inventory"}
 REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"], "inventory": []}
-DEFAULT_RESOURCES = [f"http://127.0.0.1:{port}/mcp" for port in (8001, 8002, 8003, 8004, 8010)]
+DEFAULT_RESOURCES = [f"http://127.0.0.1:{port}/mcp" for port in (8001, 8002, 8003, 8004, 8010, 8020)]
 GATEWAY_RESOURCE = "http://127.0.0.1:8010/mcp"
 
 
@@ -127,6 +127,17 @@ def _gateway_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compat(args: argparse.Namespace) -> int:
+    from tooly.compat import compare, load_tools
+
+    changes = compare(load_tools(args.old), load_tools(args.new))
+    for c in changes:
+        print(f"{'BREAKING' if c.breaking else 'ok      '} {c.tool}: {c.kind}: {c.detail}")
+    breaking = sum(c.breaking for c in changes)
+    print(f"{breaking} breaking")
+    return 1 if breaking else 0
+
+
 def _gateway_pins(args: argparse.Namespace) -> int:
     from tooly.gateway.store import gateway_store
 
@@ -167,7 +178,8 @@ def _auth_server(args: argparse.Namespace) -> int:
     print(f"auth server at {issuer}, issuing tokens for: {', '.join(resources)}", flush=True)
     from tooly.auth.tokens import gateway_secret
     app = build_auth_app(TokenSigner(signing_key()), issuer, resources, ttl_s=args.ttl,
-                         gateway_resource=GATEWAY_RESOURCE, gateway_secret=gateway_secret())
+                         gateway_resource=GATEWAY_RESOURCE, gateway_secret=gateway_secret(),
+                         http=httpx.Client())         # fetches clients' metadata documents (chapter 14)
     uvicorn.run(app,
                 host="127.0.0.1", port=args.port, log_level="warning")
     return 0
@@ -218,6 +230,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--auth", help="require tokens from this authorization server, e.g. http://127.0.0.1:8000")
     serve.set_defaults(func=_serve)
 
+    compat = sub.add_parser("compat", help="compare two saved tools/list results: what would break? (chapter 14)")
+    compat.add_argument("old")
+    compat.add_argument("new")
+    compat.set_defaults(func=_compat)
     gateway = sub.add_parser("gateway", help="the MCP gateway (chapters 11-13)")
     gsub = gateway.add_subparsers(dest="gateway_cmd", required=True)
     gserve = gsub.add_parser("serve", help="serve the gateway over Streamable HTTP")

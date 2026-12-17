@@ -1,0 +1,17 @@
+[project]
+name = "kestrel-stock-mcp"
+version = "1.0.0"
+description = "Kestrel Outfitters' public stock levels and prices, as an MCP server"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["mcp>=2.3,<3"]
+
+[project.scripts]
+kestrel-stock-mcp = "kestrel_stock_mcp:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kestrel_stock_mcp"]
