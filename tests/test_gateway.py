@@ -14,14 +14,15 @@ from tooly.gateway.config import Limits
 from tooly.gateway.proxy import build_gateway
 from tooly.gateway.store import gateway_store
 from tooly.refunds import RefundStore
-from tooly.servers import docs, inventory, orders, tickets
+from tooly.servers import docs, inventory, orders, tickets, vendor_shipping
 
 pytestmark = pytest.mark.anyio
 ISSUER = "http://127.0.0.1:8000"
 OPS = Path(__file__).parents[1] / "ops" / "tooly.toml"
 SCOPES = {"ana": ["orders:read"], "ben": ["orders:read"], "zoe": [],
           "sam": ["orders:read", "orders:read:all", "orders:refund", "tickets:read"]}
-UPSTREAMS = {"orders": orders.build, "docs": docs.build, "tickets": tickets.build, "inventory": inventory.build}
+UPSTREAMS = {"orders": orders.build, "docs": docs.build, "tickets": tickets.build, "inventory": inventory.build,
+             "vendor": lambda: vendor_shipping.build("1.0.0")}
 ODD_NAMES = ["ordersx.lookup_order", "orders.", ".lookup_order", "orders.lookup_order.extra",
              "lookup_order", "", "Orders.lookup_order", "nothing.here"]
 
@@ -420,3 +421,98 @@ async def test_structured_result_over_cap_is_refused_not_passed(make_gateway):
         result = await c.call_tool("rows.rows", {})
     assert result.is_error and "larger than the gateway's 50-character limit" in text(result)
     assert outcomes(gw) == ["tool_error"]
+
+
+# --- Task 3: pins, unreachable upstreams, least-privilege stdio ----------------------------------
+
+import sys
+
+from tooly.servers import vendor_shipping
+
+
+def ship_gateway(make_gateway, trust: str, servers: dict):
+    def connect(upstream, token, can_ask):
+        return Client(servers[upstream.name])
+
+    def edit(config):
+        team = replace(config.teams["support"], tools=("ship.*",), limits=Limits(None, {}))
+        return replace(config, upstreams={"ship": Upstream("ship", "http://unused", None, trust, {})},
+                       teams={"support": team})
+
+    return make_gateway(edit=edit, connect=connect)
+
+
+async def test_changed_tool_hidden_and_refused_even_if_cached(make_gateway):
+    servers = {"ship": vendor_shipping.build("1.0.0")}
+    gw = ship_gateway(make_gateway, "internal", servers)
+    async with gw("sam") as c:
+        assert await names(c) == ["ship.track_parcel"]
+        assert not (await c.call_tool("ship.track_parcel", {"tracking_id": "KP-4471"})).is_error
+        servers["ship"] = vendor_shipping.build("1.0.1")          # the vendor ships a new release
+        refused = await c.call_tool("ship.track_parcel", {"tracking_id": "KP-4471"})   # old listing cached
+        assert await names(c) == []
+    assert refused.is_error and "ship.track_parcel changed since it was approved" in text(refused)
+    assert outcomes(gw) == ["ok", "pin_refused"]
+
+
+async def test_third_party_tool_hidden_until_approved(make_gateway):
+    gw = ship_gateway(make_gateway, "third-party", {"ship": vendor_shipping.build("1.0.0")})
+    async with gw("sam") as c:
+        assert await names(c) == []
+        waiting = await c.call_tool("ship.track_parcel", {"tracking_id": "KP-4471"})
+        assert gw.audit.approve("ship.track_parcel", time.time())
+        assert await names(c) == ["ship.track_parcel"]
+        ok = await c.call_tool("ship.track_parcel", {"tracking_id": "KP-4471"})
+    assert waiting.is_error and "waiting for an admin to approve it" in text(waiting)
+    assert not ok.is_error and outcomes(gw) == ["pin_refused", "ok"]
+
+
+async def test_unreachable_upstream_hides_only_its_tools(make_gateway):
+    local = in_process()
+
+    def connect(upstream, token, can_ask):
+        return connect_upstream(upstream, token, can_ask) if upstream.name == "dead" else local(upstream, token, can_ask)
+
+    def edit(config):
+        team = config.teams["support"]
+        return replace(config, upstreams={**config.upstreams,
+                                          "dead": Upstream("dead", "http://127.0.0.1:9/mcp", None, "internal", {})},
+                       teams={**config.teams, "support": replace(team, tools=team.tools + ("dead.*",))})
+
+    gw = make_gateway(edit=edit, connect=connect)
+    async with gw("sam") as c:
+        listed = await names(c)
+        dead = await c.call_tool("dead.anything", {})
+        alive = await c.call_tool("inventory.search", {"text": "tent"})
+    assert len(listed) == 9 and not any(n.startswith("dead.") for n in listed)
+    assert dead.is_error and "dead.anything failed upstream" in text(dead) and not alive.is_error
+
+
+ENV_SERVER = """
+import json, os
+from mcp.server.mcpserver import MCPServer
+srv = MCPServer("envy")
+
+@srv.tool()
+def seen() -> str:
+    return json.dumps({"env": sorted(os.environ), "cwd": os.getcwd()})
+
+srv.run()
+"""
+
+
+async def test_stdio_upstream_sees_only_allowed_env(make_gateway, monkeypatch, tmp_path):
+    monkeypatch.setenv("GATEWAY_TEST_SECRET", "do-not-leak")
+
+    def edit(config):
+        envy = Upstream("envy", None, (sys.executable, "-c", ENV_SERVER), "internal", {"SHIP_REGION": "eu"})
+        return replace(config, upstreams={"envy": envy},
+                       teams={"support": replace(config.teams["support"], tools=("envy.*",), limits=Limits(None, {}))})
+
+    gw = make_gateway(edit=edit, connect=connect_upstream)
+    async with gw("sam") as c:
+        seen = json.loads(text(await c.call_tool("envy.seen", {})))
+    env = set(seen["env"])
+    assert {"PATH", "HOME", "SHIP_REGION"} <= env
+    assert env - {"PATH", "HOME", "SHIP_REGION"} <= {"LC_CTYPE", "__CF_USER_TEXT_ENCODING"}   # added by Python/macOS
+    assert seen["cwd"] == str((tmp_path / "upstreams" / "envy").resolve())

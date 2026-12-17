@@ -127,6 +127,27 @@ def _gateway_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _gateway_pins(args: argparse.Namespace) -> int:
+    from tooly.gateway.store import gateway_store
+
+    for pin in gateway_store().pins():
+        print(f"{pin.state:9} {pin.name}")
+        if pin.state == "changed":
+            for sign, text in (("-", pin.description), ("+", pin.seen_description)):
+                print("\n".join(f"    {sign} {line}" for line in text.splitlines() or [""]))
+    return 0
+
+
+def _gateway_approve(args: argparse.Namespace) -> int:
+    from tooly.gateway.store import gateway_store
+
+    if not gateway_store().approve(args.name, time.time()):
+        print(f"no pin named {args.name}; see tooly gateway pins", file=sys.stderr)
+        return 1
+    print(f"approved {args.name} as the upstream shows it now")
+    return 0
+
+
 def _gateway_audit(args: argparse.Namespace) -> int:
     from tooly.gateway.store import gateway_store
 
@@ -205,6 +226,11 @@ def build_parser() -> argparse.ArgumentParser:
     gserve.add_argument("--port", type=int, default=8010)
     gserve.add_argument("--auth", required=True, help="the authorization server, e.g. http://127.0.0.1:8000")
     gserve.set_defaults(func=_gateway_serve)
+    gpins = gsub.add_parser("pins", help="list pinned tool definitions: approved, pending or changed")
+    gpins.set_defaults(func=_gateway_pins)
+    gapprove = gsub.add_parser("approve", help="approve one tool as its upstream shows it now")
+    gapprove.add_argument("name", help="upstream.tool, as tooly gateway pins lists it")
+    gapprove.set_defaults(func=_gateway_approve)
     gaudit = gsub.add_parser("audit", help="show the gateway's most recent calls")
     gaudit.add_argument("--limit", type=int, default=20)
     gaudit.set_defaults(func=_gateway_audit)

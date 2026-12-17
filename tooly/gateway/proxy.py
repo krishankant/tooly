@@ -12,21 +12,24 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import shutil
 import time
 from contextlib import AbstractAsyncContextManager
 from typing import Any, Callable
 
 import anyio
 from mcp import Client, StdioServerParameters, types
-from mcp.client.stdio import get_default_environment
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.lowlevel import Server
 
 from opentelemetry import trace
 
 from tooly.agent.mcp_tools import http_client_params
+from tooly.state import var_dir
 from tooly.auth.verifier import AuthConfig, server_auth_kwargs
 
+from tooly.gateway import pins
 from tooly.gateway.config import GatewayConfig, Team, Upstream, allowed, team_of
 from tooly.gateway.store import AuditEntry, GatewayStore, gateway_store
 
@@ -46,8 +49,16 @@ def connect_upstream(upstream: Upstream, token: str | None, can_ask: bool) -> Cl
     if upstream.url is not None:
         return Client(http_client_params(upstream.url, token), elicitation_callback=callback)
     command = upstream.command or ()
-    params = StdioServerParameters(command=command[0], args=list(command[1:]),
-                                   env={**get_default_environment(), **upstream.env})
+    # Least privilege: only PATH and HOME, plus what the config grants. Never the gateway's own
+    # environment, which holds its secrets. Each server works in a directory of its own.
+    env = {k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ}
+    workdir = var_dir() / "upstreams" / upstream.name
+    workdir.mkdir(parents=True, exist_ok=True)
+    # The SDK adds its own defaults (USER, SHELL, ...) to any environment it is given, so start
+    # the server through `env -i`, which clears everything and sets exactly these.
+    assigned = [f"{k}={v}" for k, v in {**env, **upstream.env}.items()]
+    params = StdioServerParameters(command=shutil.which("env") or "/usr/bin/env",
+                                   args=["-i", *assigned, *command], cwd=str(workdir))
     return Client(params, elicitation_callback=callback)
 
 
@@ -139,11 +150,15 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
         for upstream in config.upstreams.values():
             if not any(p.startswith(upstream.name + ".") for p in team.tools):
                 continue                                   # nothing of this upstream is allowed
-            async with connect(upstream, await token_for(upstream, subject, raw), False) as client:
-                for tool in (await client.list_tools()).tools:
-                    name = f"{upstream.name}.{tool.name}"
-                    if allowed(team, name):
-                        tools.append(tool.model_copy(update={"name": name}))
+            try:
+                async with connect(upstream, await token_for(upstream, subject, raw), False) as client:
+                    listed = (await client.list_tools()).tools
+            except Exception:
+                continue                                   # one upstream down hides only its own tools
+            for tool in listed:
+                name = f"{upstream.name}.{tool.name}"
+                if allowed(team, name) and pins.check(store, upstream, tool, clock()):
+                    tools.append(tool.model_copy(update={"name": name}))
         return types.ListToolsResult(tools=tools)
 
     def over_limit(team: Team, name: str) -> str | None:
@@ -173,13 +188,24 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
         upstream = config.upstreams.get(upstream_name)
         if upstream is None or not tool:
             return _error(f"{name} is not a tool of this gateway"), "not_allowed", 0
-        if params.input_responses is None:                 # a retry finishes a call already counted
-            refusal = over_limit(team, name)
-            if refusal:
-                return _error(refusal), "rate_limited", 0
         try:
             token = await token_for(upstream, subject, raw)
             async with connect(upstream, token, _can_ask(ctx)) as client:
+                # The definition is checked on every call, not only when listed: a client may
+                # call from a listing it cached before the tool changed.
+                definition = next((t for t in (await client.list_tools()).tools if t.name == tool), None)
+                if definition is None:
+                    return _error(f"{name} is not a tool of this gateway"), "not_allowed", 0
+                if not pins.check(store, upstream, definition, clock()):
+                    pin = store.pin_of(name)
+                    why = ("changed since it was approved" if pin and pin.state == "changed"
+                           else "is new and waiting for an admin to approve it")
+                    return _error(f"{name} {why}; it can't be called until an admin reviews it "
+                                  f"(tooly gateway pins)"), "pin_refused", 0
+                if params.input_responses is None:         # a retry finishes a call already counted
+                    refusal = over_limit(team, name)
+                    if refusal:
+                        return _error(refusal), "rate_limited", 0
                 # An InputRequiredResult (a question for the user) is returned to the client
                 # unchanged; the client's retry brings the answer and the sealed state back here.
                 result = await client.session.call_tool(

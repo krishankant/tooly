@@ -17,9 +17,14 @@ url = "http://127.0.0.1:8003/mcp"
 [upstreams.inventory]
 url = "http://127.0.0.1:8004/mcp"
 
+[upstreams.vendor]                       # chapter 13: someone else's server, started by the gateway
+command = ["python", "-m", "tooly.servers.vendor_shipping", "--release", "1.0.0"]
+trust = "third-party"                    # its tools stay hidden until an admin approves them
+env = { ACME_REGION = "eu" }             # the only settings it gets, besides PATH and HOME
+
 [teams.support]
 users = ["sam"]
-tools = ["orders.*", "tickets.*", "docs.*", "inventory.*"]
+tools = ["orders.*", "tickets.*", "docs.*", "inventory.*", "vendor.*"]
 
 [teams.support.limits]                   # chapter 12: calls per minute
 calls_per_minute = 120

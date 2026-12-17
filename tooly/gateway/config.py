@@ -6,6 +6,7 @@ instead of quietly granting or hiding tools.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,13 +63,35 @@ def _upstream(name: str, raw: dict) -> Upstream:
         if not isinstance(raw["command"], list) or not raw["command"]:
             raise ConfigError(f"{key}.command: must be a non-empty list")
         command = tuple(_text(part, f"{key}.command") for part in raw["command"])
+    if command and not _pinned(command):
+        raise ConfigError(f"{key}.command: pin an exact package version (pkg==1.2.3 for uvx, pkg@1.2.3 for npx)")
     trust = raw.get("trust", "internal")
     if trust not in ("internal", "third-party"):
         raise ConfigError(f"{key}.trust: must be internal or third-party")
     env = raw.get("env", {})
     if not isinstance(env, dict) or not all(isinstance(v, str) for v in env.values()):
         raise ConfigError(f"{key}.env: must be a table of strings")
+    for variable in env:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", variable):
+            raise ConfigError(f"{key}.env: {variable!r} is not a variable name")
     return Upstream(name, url, command, trust, dict(env))
+
+
+_EXACT = {"uvx": re.compile(r"^[A-Za-z0-9_.\-]+(\[[A-Za-z0-9_,\-]+\])?==[0-9][A-Za-z0-9.+\-]*$"),
+          "npx": re.compile(r"^(@[A-Za-z0-9_.\-]+/)?[A-Za-z0-9_.\-]+@[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+\-]*$")}
+
+
+def _pinned(command: tuple[str, ...]) -> bool:
+    """A package runner (uvx, npx) downloads whatever is newest unless told an exact version."""
+    runner = Path(command[0]).name
+    if runner not in _EXACT:
+        return True
+    args = list(command[1:])
+    if "--from" in args and args.index("--from") + 1 < len(args):
+        package = args[args.index("--from") + 1]
+    else:
+        package = next((a for a in args if not a.startswith("-")), "")
+    return bool(_EXACT[runner].match(package))
 
 
 def _per_minute(value, key: str) -> int:

@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS audit (
     arguments TEXT NOT NULL, outcome TEXT NOT NULL, duration_ms REAL NOT NULL,
     result_chars INTEGER NOT NULL, trace_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS buckets (key TEXT PRIMARY KEY, tokens REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS pins (
+    name TEXT PRIMARY KEY, digest TEXT NOT NULL, approved INTEGER NOT NULL, description TEXT NOT NULL,
+    seen_digest TEXT NOT NULL, seen_description TEXT NOT NULL, updated_at REAL NOT NULL);
 """
 
 
@@ -35,6 +38,23 @@ class AuditEntry:
     duration_ms: float
     result_chars: int
     trace_id: str
+
+
+@dataclass(frozen=True)
+class Pin:
+    name: str               # upstream.tool
+    digest: str             # the approved (or first-seen) definition
+    approved: bool
+    seen_digest: str        # the definition the upstream showed most recently
+    updated_at: float
+    description: str = ""
+    seen_description: str = ""
+
+    @property
+    def state(self) -> str:
+        if self.seen_digest != self.digest:
+            return "changed"
+        return "approved" if self.approved else "pending"
 
 
 class GatewayStore:
@@ -73,6 +93,40 @@ class GatewayStore:
                          "SET tokens = excluded.tokens, updated_at = excluded.updated_at", (key, tokens, now))
             conn.execute("COMMIT")
         return wait
+
+
+    # --- pins (chapter 13): rows are updated, never deleted ---
+
+    def pin(self, name: str, digest: str, approved: bool, now: float, description: str = "") -> None:
+        with closing(self._connect()) as conn:
+            conn.execute("INSERT INTO pins VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET "
+                         "digest = excluded.digest, approved = excluded.approved, description = excluded.description, "
+                         "seen_digest = excluded.seen_digest, seen_description = excluded.seen_description, "
+                         "updated_at = excluded.updated_at",
+                         (name, digest, int(approved), description, digest, description, now))
+
+    def saw(self, name: str, digest: str, description: str, now: float) -> None:
+        with closing(self._connect()) as conn:
+            conn.execute("UPDATE pins SET seen_digest = ?, seen_description = ?, updated_at = ? WHERE name = ?",
+                         (digest, description, now, name))
+
+    def pin_of(self, name: str) -> Pin | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT name, digest, approved, seen_digest, updated_at, description, seen_description "
+                               "FROM pins WHERE name = ?", (name,)).fetchone()
+        return None if row is None else Pin(row[0], row[1], bool(row[2]), *row[3:])
+
+    def pins(self) -> list[Pin]:
+        with closing(self._connect()) as conn:
+            names = [r[0] for r in conn.execute("SELECT name FROM pins ORDER BY name")]
+        return [p for p in map(self.pin_of, names) if p]
+
+    def approve(self, name: str, now: float) -> bool:
+        """Approve what the upstream shows now (the changed definition, if it changed)."""
+        with closing(self._connect()) as conn:
+            done = conn.execute("UPDATE pins SET digest = seen_digest, description = seen_description, approved = 1, "
+                                "updated_at = ? WHERE name = ?", (now, name)).rowcount
+        return done == 1
 
 
 def gateway_store() -> GatewayStore:

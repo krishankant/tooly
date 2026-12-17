@@ -23,9 +23,10 @@ def write(tmp_path, text: str) -> Path:
 
 def test_loads_ops_config():
     config = load_config(OPS)
-    assert set(config.upstreams) == {"orders", "docs", "tickets", "inventory"}
+    assert set(config.upstreams) == {"orders", "docs", "tickets", "inventory", "vendor"}
+    assert config.upstreams["vendor"].trust == "third-party" and config.upstreams["vendor"].url is None
     assert config.teams["support"].users == frozenset({"sam"})
-    assert config.teams["support"].tools == ("orders.*", "tickets.*", "docs.*", "inventory.*")
+    assert config.teams["support"].tools == ("orders.*", "tickets.*", "docs.*", "inventory.*", "vendor.*")
     assert config.teams["storefront"].users == frozenset({"ana", "ben"})
     assert config.teams["storefront"].tools == ("orders.lookup_order", "orders.list_orders", "docs.*", "inventory.*")
     assert team_of(config, "ana").name == "storefront" and team_of(config, "zoe") is None
@@ -97,3 +98,32 @@ def test_per_tool_limit_must_name_an_allowed_tool(tmp_path):
     text = BASE + '[teams.support.limits]\nper_tool = { "docs.search_policies" = 5 }\n'
     with pytest.raises(ConfigError, match=r"teams\.support\.limits"):
         load_config(write(tmp_path, text))
+
+
+@pytest.mark.parametrize("command, ok", [
+    (["uvx", "pkg"], False), (["npx", "-y", "pkg"], False), (["uvx", "pkg>=1"], False),
+    (["npx", "-y", "@acme/pkg@latest"], False), (["uvx", "--from", "pkg", "cmd"], False),
+    (["uvx", "pkg==1.2.3"], True), (["npx", "-y", "@acme/pkg@1.2.3"], True),
+    (["uvx", "--from", "pkg==1.2.3", "cmd"], True), (["/usr/local/bin/uvx", "pkg"], False),
+    (["python", "-m", "x"], True),
+])
+def test_unpinned_uvx_and_npx_are_errors(tmp_path, command, ok):
+    text = BASE + f"[upstreams.vendor]\ncommand = {command!r}\n".replace("'", '"')
+    if ok:
+        assert load_config(write(tmp_path, text)).upstreams["vendor"].command == tuple(command)
+    else:
+        with pytest.raises(ConfigError, match=r"upstreams\.vendor\.command: pin an exact package version"):
+            load_config(write(tmp_path, text))
+
+
+@pytest.mark.parametrize("key", ["A=B", "1X", "", "SP ACE", "-x"])
+def test_env_keys_must_be_names(tmp_path, key):
+    text = BASE + f'[upstreams.vendor]\ncommand = ["python", "-m", "x"]\nenv = {{ "{key}" = "v" }}\n'
+    with pytest.raises(ConfigError, match=r"upstreams\.vendor\.env"):
+        load_config(write(tmp_path, text))
+
+
+def test_upstream_with_env_keeps_its_name():
+    config = load_config(OPS)
+    assert all(upstream.name == key for key, upstream in config.upstreams.items())
+    assert config.upstreams["vendor"].env == {"ACME_REGION": "eu"}
