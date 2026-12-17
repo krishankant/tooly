@@ -20,7 +20,8 @@ from tooly.gateway.store import GatewayStore
 
 def tool_hash(tool: types.Tool) -> str:
     shown = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
-    definition = {key: shown.get(key) for key in ("name", "title", "description", "inputSchema", "outputSchema", "annotations")}
+    fields = ("name", "title", "description", "inputSchema", "outputSchema", "annotations")
+    definition = {key: shown.get(key) for key in fields}
     return hashlib.sha256(json.dumps(definition, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
