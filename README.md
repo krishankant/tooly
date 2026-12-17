@@ -8,11 +8,24 @@ A course on **building MCP servers and running them safely**. You build the tool
 | --- | --- |
 | `concepts/` | the chapters |
 | `tooly/agent/` | the agent: the tool-calling loop, a model interface (Ollama or a scripted fake), the bridge to MCP servers |
-| `tooly/servers/` | Kestrel's MCP servers (`orders`, `docs`) |
-| `tooly/data/` | Kestrel's invented data: customers, orders, policy documents |
-| `tooly/evals/` | the tool-choice eval used in chapter 05 |
+| `tooly/servers/` | Kestrel's MCP servers (`orders`, `docs`, `tickets`) and how they're served over HTTP |
+| `tooly/auth/` | a local stand-in authorization server, tokens, and who-may-see-what |
+| `tooly/refunds.py` | the refunds record (SQLite) behind `issue_refund` |
+| `tooly/data/` | Kestrel's invented data: customers, orders, policy documents, support tickets |
+| `tooly/evals/` | the tool-choice eval (chapter 05) and the attack lab (chapter 10) |
 | `examples/chNN/` | the code each chapter's tutorial runs |
 | `tests/` | the test suite (`uv run pytest`; Ollama tests: `uv run pytest -m live`) |
 | `tools/check_listings.py` | checks that the code shown in a chapter matches the code at that chapter's tag |
 
-Status: Plan 1 complete: chapters 00–05. Chapters 06–15 are coming.
+## Commands
+
+| Command | What it does | Chapter |
+| --- | --- | --- |
+| `uv run tooly ask "…"` | ask the agent; `--server`, `--url`, `--token-file`, `--confirm` | 01 |
+| `uv run tooly serve orders --port 8001` | serve one server over HTTP on 127.0.0.1; add `--auth http://127.0.0.1:8000` to require tokens | 06, 07 |
+| `uv run tooly auth-server` | the local stand-in authorization server on port 8000; `--ttl` sets token life | 07 |
+| `uv run tooly login ana` | log in as a lab user and save a token under `var/tokens/` | 07 |
+
+Lab state (tokens, the signing key, refunds) lives in `var/`, or wherever `TOOLY_VAR` points.
+
+Status: Plan 2 complete: chapters 00–10. Chapters 11–15 are coming.

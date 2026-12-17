@@ -214,7 +214,7 @@ the same call again, same key -> refunded $249.00 for K-1001 (key auto-c4c134c45
 
 One refund, $249.00, with a derived key. Then the script sends the *same* call again, as a client would after a network error: the same text comes back, no question is asked, and nothing new is written. (The model's answer also adds "the order has been cancelled", which nothing said: the same habit as above.)
 
-**The worked numbers.** Three calls to `issue_refund` in the "yes" run's story (the model's call, its confirmation retry, and the repeat), one row in the refunds table. Every one of the 18 refund tests ends with the table holding exactly the rows it should: 1 after an accepted refund, 0 after a decline, a cancel, a dry run, a missing capability, a legacy client, a tampered state or a failed write.
+**The worked numbers.** Three calls to `issue_refund` in the "yes" run's story (the model's call, its confirmation retry, and the repeat), one row in the refunds table. Of the 19 refund tests, 8 end by checking that *no* refund exists: a decline, a cancel, `confirm: false`, a dry run, a client that can't ask, a legacy client, a tampered state and a failed write. Exactly one path writes a row: an accepted confirmation.
 
 ## Self-check
 

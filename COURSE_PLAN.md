@@ -77,6 +77,8 @@ flowchart LR
 
 **Write tools wait for a person, and act once.** A refund checks everything first, asks a person through elicitation (in 2026-07-28: an `input_required` reply and a retry with the answer), records once per idempotency key, and can be run dry. The program owns the key, not the model. → [09](concepts/09-write-tools.md)
 
+**Text the model reads can steer it.** Tool descriptions from other servers and data customers wrote can carry instructions. On this course's small model no attack made the forbidden call (0 of 6), but the attacks still changed what it sent and said; a scripted obedient model showed authorization can't tell an injected refund from a real one, and only the person's confirmation stopped it. → [10](concepts/10-when-tools-attack.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -91,7 +93,7 @@ flowchart LR
 | 07 | [Login](concepts/07-login.md) | a local OAuth server; servers check tokens | ready |
 | 08 | [Authorization inside the server](concepts/08-authorization.md) | who may see which order | ready |
 | 09 | [Write tools and human approval](concepts/09-write-tools.md) | a refund that waits for a yes | ready |
-| 10 | When tools attack | poisoning, rug pulls, injection via ticket text | coming |
+| 10 | [When tools attack](concepts/10-when-tools-attack.md) | poisoning, rug pulls, injection via ticket text | ready |
 | 11 | The MCP gateway I: one front door | aggregation, namespacing, allow-lists | coming |
 | 12 | The MCP gateway II: watching and limiting | audit log, traces, rate limits | coming |
 | 13 | Trusting other people's servers | vetting, pinning tool definitions | coming |
