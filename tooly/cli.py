@@ -4,17 +4,50 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import os
+import re
 import sys
+import time
 from contextlib import AsyncExitStack
+from pathlib import Path
 
 import anyio
+import httpx
 from mcp import Client
 
 from tooly.agent.loop import run_agent
 from tooly.agent.mcp_tools import CombinedToolSet, McpToolSet, http_client_params, stdio_params
 from tooly.agent.model import ModelUnavailable, OllamaModel
+from tooly.auth.tokens import TokenSigner, signing_key
+from tooly.auth.verifier import AuthConfig
+from tooly.state import var_dir
 
 SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs"}
+REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": []}
+DEFAULT_RESOURCES = ["http://127.0.0.1:8001/mcp", "http://127.0.0.1:8002/mcp", "http://127.0.0.1:8003/mcp"]
+
+
+def shown_path(path: Path) -> str:
+    """A path as printed for the user: relative to where they are, when it's below it."""
+    try:
+        return str(path.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(path)
+
+
+def save_token(user: str, token: str) -> Path:
+    """Save a token as $TOOLY_VAR/tokens/<user>.token, readable only by you. A new login replaces it."""
+    if not re.fullmatch(r"[a-z]+", user):
+        raise ValueError(f"not a user name: {user!r}")
+    folder = var_dir() / "tokens"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{user}.token"
+    tmp = folder / f".{user}.token.{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(token)
+    os.replace(tmp, path)  # atomic: the old token is swapped out, never half-written
+    return path
 
 
 async def _ask(args: argparse.Namespace) -> int:
@@ -23,8 +56,9 @@ async def _ask(args: argparse.Namespace) -> int:
         for name in args.server:
             client = await stack.enter_async_context(Client(stdio_params(SERVERS[name])))
             toolsets.append(McpToolSet(client))
+        token = Path(args.token_file).read_text().strip() if args.token_file else None
         for url in args.url:
-            client = await stack.enter_async_context(Client(http_client_params(url)))
+            client = await stack.enter_async_context(Client(http_client_params(url, token)))
             toolsets.append(McpToolSet(client))
         model = OllamaModel(model=args.model, base_url=args.base_url)
         result = await run_agent(args.question, model, CombinedToolSet(toolsets))
@@ -42,7 +76,45 @@ def _serve(args: argparse.Namespace) -> int:
     from tooly.serve import run_http
 
     module = importlib.import_module(SERVERS[args.name])
-    run_http(module.build(), args.host, args.port)
+    auth = None
+    if args.auth:
+        auth = AuthConfig(args.auth, f"http://{args.host}:{args.port}/mcp", REQUIRED_SCOPES[args.name])
+    run_http(module.build(auth=auth), args.host, args.port)
+    return 0
+
+
+def _auth_server(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from tooly.auth.server import build_auth_app
+
+    issuer = f"http://127.0.0.1:{args.port}"
+    resources = args.resource or DEFAULT_RESOURCES
+    print(f"auth server at {issuer}, issuing tokens for: {', '.join(resources)}", flush=True)
+    uvicorn.run(build_auth_app(TokenSigner(signing_key()), issuer, resources, ttl_s=args.ttl),
+                host="127.0.0.1", port=args.port, log_level="warning")
+    return 0
+
+
+def _login(args: argparse.Namespace) -> int:
+    from tooly.auth.login import obtain_token
+    from tooly.auth.users import USERS
+
+    if args.user not in USERS:
+        print(f"no user {args.user!r}; users: {', '.join(USERS)}", file=sys.stderr)
+        return 1
+    scope = args.scope or " ".join(sorted(USERS[args.user].allowed_scopes))
+    with httpx.Client() as http:
+        try:
+            token = obtain_token(http, args.auth, args.user, args.resource, scope)
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 1
+    path = save_token(args.user, token)
+    claims = TokenSigner(signing_key()).verify(token, time.time())
+    print(f"saved {shown_path(path)}")
+    print(f"  subject {claims.subject}; scopes {' '.join(claims.scopes)}")
+    print(f"  for {claims.resource}; expires in {claims.expires_at - claims.issued_at}s")
     return 0
 
 
@@ -55,6 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="an MCP server to connect to (repeatable)")
     ask.add_argument("--url", action="append", default=[],
                      help="the URL of an MCP server over HTTP, e.g. http://127.0.0.1:8001/mcp (repeatable)")
+    ask.add_argument("--token-file", help="send this saved access token to the --url servers")
     ask.add_argument("--model", default="llama3.2:3b")
     ask.add_argument("--base-url", default="http://localhost:11434/v1")
     ask.set_defaults(func=lambda a: anyio.run(_ask, a))
@@ -63,7 +136,22 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("name", choices=sorted(SERVERS))
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8001)
+    serve.add_argument("--auth", help="require tokens from this authorization server, e.g. http://127.0.0.1:8000")
     serve.set_defaults(func=_serve)
+
+    auth = sub.add_parser("auth-server", help="run the lab's local OAuth server")
+    auth.add_argument("--port", type=int, default=8000)
+    auth.add_argument("--resource", action="append", default=[],
+                      help="an MCP server URL it may issue tokens for (repeatable; default 8001-8003)")
+    auth.add_argument("--ttl", type=int, default=900, help="lifetime of the tokens it issues, in seconds")
+    auth.set_defaults(func=_auth_server)
+
+    login = sub.add_parser("login", help="log in as a lab user and save an access token for one server")
+    login.add_argument("user")
+    login.add_argument("--auth", default="http://127.0.0.1:8000")
+    login.add_argument("--resource", default="http://127.0.0.1:8001/mcp")
+    login.add_argument("--scope", help="space-separated scopes (default: all the user may have)")
+    login.set_defaults(func=_login)
     return parser
 
 

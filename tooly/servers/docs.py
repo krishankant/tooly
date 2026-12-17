@@ -15,6 +15,7 @@ import re
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError
 
+from tooly.auth.verifier import AuthConfig, server_auth_kwargs
 from tooly.data import policy_docs
 
 def _words(text: str) -> set[str]:
@@ -60,9 +61,10 @@ def _register_static(srv: MCPServer, stem: str) -> None:
         return policy_docs()[stem]
 
 
-def build() -> MCPServer:
+def build(auth: AuthConfig | None = None) -> MCPServer:
     """A fresh docs server: every policy as a resource, a template, the search tool and the prompt."""
-    srv = MCPServer("kestrel-docs", instructions="Kestrel Outfitters' customer policies (returns, shipping, ...).")
+    srv = MCPServer("kestrel-docs", instructions="Kestrel Outfitters' customer policies (returns, shipping, ...).",
+                    **server_auth_kwargs(auth))
     for stem in policy_docs():
         _register_static(srv, stem)
     srv.resource("kestrel://policies/{stem}", name="policy", mime_type="text/markdown",

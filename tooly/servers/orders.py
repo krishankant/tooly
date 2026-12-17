@@ -15,6 +15,7 @@ import json
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from tooly.auth.verifier import AuthConfig, server_auth_kwargs
 from tooly.data import load_seed
 
 def _orders() -> dict[str, dict]:
@@ -82,11 +83,12 @@ def list_orders(email: str, status: str | None = None, limit: int = 5, cursor: s
     return "\n".join(lines)
 
 
-def build() -> MCPServer:
+def build(auth: AuthConfig | None = None) -> MCPServer:
     """A fresh orders server. stdio uses `server` below; HTTP serving builds its own."""
     srv = MCPServer(
         "kestrel-orders",
         instructions="Kestrel Outfitters' orders. Read-only: look orders up, never change them.",
+        **server_auth_kwargs(auth),
     )
     for tool in (lookup_order, list_orders):
         srv.tool()(tool)

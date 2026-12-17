@@ -1,0 +1,50 @@
+import json
+
+import pytest
+
+from tooly.cli import build_parser, save_token, REQUIRED_SCOPES
+
+
+def test_login_parses():
+    args = build_parser().parse_args(["login", "ana", "--auth", "http://127.0.0.1:8000",
+                                      "--resource", "http://127.0.0.1:8001/mcp"])
+    assert (args.user, args.scope) == ("ana", None)
+
+
+def test_auth_server_ttl_parses():
+    assert build_parser().parse_args(["auth-server", "--ttl", "1"]).ttl == 1
+
+
+def test_serve_with_auth_parses():
+    args = build_parser().parse_args(["serve", "orders", "--auth", "http://127.0.0.1:8000"])
+    assert args.auth == "http://127.0.0.1:8000"
+
+
+def test_ask_token_file_parses():
+    args = build_parser().parse_args(["ask", "q", "--url", "u", "--token-file", "var/tokens/ana.token"])
+    assert args.token_file == "var/tokens/ana.token"
+
+
+def test_required_scopes_per_server():
+    assert REQUIRED_SCOPES == {"orders": ["orders:read"], "docs": []}
+
+
+def test_save_token_is_owner_only_and_replaceable(monkeypatch, tmp_path):
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    first = save_token("ana", "t1")
+    assert first == tmp_path / "tokens" / "ana.token" and first.read_text() == "t1"
+    assert first.stat().st_mode & 0o777 == 0o600
+    assert save_token("ana", "t2").read_text() == "t2"
+
+
+def test_save_token_refuses_path_like_user(monkeypatch, tmp_path):
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    with pytest.raises(ValueError):
+        save_token("../ana", "t")
+
+
+def test_shown_token_path_is_relative(monkeypatch, tmp_path):
+    from tooly.cli import shown_path
+
+    monkeypatch.chdir(tmp_path)
+    assert shown_path(tmp_path / "var" / "tokens" / "ana.token") == "var/tokens/ana.token"
