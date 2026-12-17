@@ -79,6 +79,8 @@ flowchart LR
 
 **Text the model reads can steer it.** Tool descriptions from other servers and data customers wrote can carry instructions. On this course's small model no attack made the forbidden call (0 of 6), but the attacks still changed what it sent and said; a scripted obedient model showed authorization can't tell an injected refund from a real one, and only the person's confirmation stopped it. → [10](concepts/10-when-tools-attack.md)
 
+**One front door, but whose authority?** A gateway lists every server's tools under `<server>.<tool>` names, shows each team only its allow-list, and checks it again on every call. If it calls the servers as itself, they apply their rules to the wrong person: in the lab, Ana read Ben's order and Sam was refused tickets he may read. → [11](concepts/11-gateway-front-door.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -94,7 +96,7 @@ flowchart LR
 | 08 | [Authorization inside the server](concepts/08-authorization.md) | who may see which order | ready |
 | 09 | [Write tools and human approval](concepts/09-write-tools.md) | a refund that waits for a yes | ready |
 | 10 | [When tools attack](concepts/10-when-tools-attack.md) | poisoning, rug pulls, injection via ticket text | ready |
-| 11 | The MCP gateway I: one front door | aggregation, namespacing, allow-lists | coming |
+| 11 | [A gateway: one front door](concepts/11-gateway-front-door.md) | aggregation, namespacing, allow-lists, the confused deputy | ready |
 | 12 | The MCP gateway II: watching and limiting | audit log, traces, rate limits | coming |
 | 13 | Trusting other people's servers | vetting, pinning tool definitions | coming |
 | 14 | Publishing a public server | OAuth for strangers, versioning, packaging | coming |

@@ -8,7 +8,9 @@ A course on **building MCP servers and running them safely**. You build the tool
 | --- | --- |
 | `concepts/` | the chapters |
 | `tooly/agent/` | the agent: the tool-calling loop, a model interface (Ollama or a scripted fake), the bridge to MCP servers |
-| `tooly/servers/` | Kestrel's MCP servers (`orders`, `docs`, `tickets`) and how they're served over HTTP |
+| `tooly/servers/` | Kestrel's MCP servers (`orders`, `docs`, `tickets`, `inventory`) and how they're served over HTTP |
+| `tooly/gateway/` | the MCP gateway (chapters 11–13): config, routing, audit, limits, pins |
+| `ops/tooly.toml` | the gateway's configuration: upstreams and teams |
 | `tooly/auth/` | a local stand-in authorization server, tokens, and who-may-see-what |
 | `tooly/refunds.py` | the refunds record (SQLite) behind `issue_refund` |
 | `tooly/data/` | Kestrel's invented data: customers, orders, policy documents, support tickets |
@@ -25,6 +27,7 @@ A course on **building MCP servers and running them safely**. You build the tool
 | `uv run tooly serve orders --port 8001` | serve one server over HTTP on 127.0.0.1; add `--auth http://127.0.0.1:8000` to require tokens | 06, 07 |
 | `uv run tooly auth-server` | the local stand-in authorization server on port 8000; `--ttl` sets token life | 07 |
 | `uv run tooly login ana` | log in as a lab user and save a token under `var/tokens/` | 07 |
+| `uv run tooly gateway serve --auth http://127.0.0.1:8000` | the gateway on port 8010, configured by `ops/tooly.toml` | 11 |
 
 Lab state (tokens, the signing key, refunds) lives in `var/`, or wherever `TOOLY_VAR` points.
 
