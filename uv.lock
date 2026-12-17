@@ -765,6 +765,7 @@ name = "tooly"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "httpx" },
     { name = "mcp" },
 ]
@@ -777,6 +778,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=4.12" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "mcp", specifier = ">=2.3,<3" },
 ]
