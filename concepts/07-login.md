@@ -101,7 +101,8 @@ The server's check is deliberately strict: any doubt means "no".
         if len(parts) != 3 or not all(parts):
             return None
         signing_input = f"{parts[0]}.{parts[1]}"
-        if not hmac.compare_digest(self._sign(signing_input), parts[2]):
+        # Compare bytes: compare_digest refuses non-ASCII str, and a refusal must never be a crash.
+        if not hmac.compare_digest(self._sign(signing_input).encode(), parts[2].encode()):
             return None
         try:
             payload = json.loads(_unb64(parts[1]))
@@ -116,7 +117,7 @@ The server's check is deliberately strict: any doubt means "no".
 | Lines | What they check |
 | --- | --- |
 | `len(parts) != 3` | It's shaped like a token at all. |
-| `hmac.compare_digest(...)` | The signature matches, so the claims weren't changed and the token came from someone holding the key. `compare_digest` takes the same time whether the first or last character differs, so an attacker can't guess the signature one character at a time by timing. |
+| `hmac.compare_digest(...)` | The signature matches, so the claims weren't changed and the token came from someone holding the key. `compare_digest` takes the same time whether the first or last character differs, so an attacker can't guess the signature one character at a time by timing. It compares bytes: given a text string with a non-ASCII character it raises an error, which the final review of this chapter's code caught as a 500 for a token ending in `é`. A refusal must never be a crash. |
 | `try … except` | Valid signature but unreadable claims: refused, not crashed. |
 | `now < claims.expires_at` | Not expired. |
 

@@ -86,7 +86,7 @@ def orders_visible_to(p: Principal) -> dict[str, dict]:
 Three things in plain words:
 
 - **Over HTTP**, the subject and scopes come only from the verified token. The caller can't claim to be someone else in the request body.
-- **Over stdio**, `TOOLY_USER=ben` makes the server act for Ben. With `TOOLY_USER` unset, the caller is the local *operator*, who may read every order and change nothing. That keeps chapters 01–05's examples working and means write tools (chapter 09) always need a named user.
+- **Over stdio**, `TOOLY_USER=ben` makes the server act for Ben. With `TOOLY_USER` unset, the caller is the local *operator*, who may read every order and change nothing. That keeps chapters 01–05's examples working and means write tools (chapter 09) always need a named user. `TOOLY_USER` is for stdio only: `tooly serve` refuses to start with it set and no `--auth`, because over HTTP every caller would become that user (the final review caught this).
 - **`orders_visible_to` is the whole data rule**: staff (`orders:read:all`) see everything, a customer (`orders:read`) sees orders with their own email, anyone else sees nothing.
 
 ### Every tool goes through it
@@ -129,7 +129,7 @@ list_orders(ben.okafor@mail.example) -> K-1002: Talus 45 backpack; total $139.00
 ```
 
 - **Ana** sees her order; Ben's order comes back exactly like an unknown id; listing Ben's orders is refused outright, because she asked for an email that isn't hers.
-- **Ben** sees the mirror image: his order, and "no order K-1001".
+- **Ben** sees the mirror image: his order, and "no order K-1001". (The example prints only the first line of each result, so Ben's `list_orders` shows K-1002; the second line, K-1008, is cut off.)
 - **Sam**, support staff with `orders:read:all`, sees everything.
 
 **The worked numbers.** The shop has 8 orders. Ana's token shows her 2 of them (2 ÷ 8 = 25%), Ben's shows him 2, Sam's all 8. Across all five customers, each sees only their own: 2 + 2 + 2 + 1 + 1 = 8, every order visible to exactly one customer.

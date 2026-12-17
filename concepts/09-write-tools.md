@@ -116,7 +116,8 @@ def issue_refund(order_id: str, reason: str, ctx: Context, amount: float | None 
     answer = answers.get("confirm")
     if answer is None or answer.action == "cancel":
         return "not refunded: cancelled"
-    if answer.action != "accept" or not (answer.content or {}).get("confirm"):
+    # Only a real boolean true moves money: a string "no" is truthy.
+    if answer.action != "accept" or (answer.content or {}).get("confirm") is not True:
         return "not refunded: declined"
     try:
         refund = store.record(idempotency_key, order_id, amount, reason, principal.subject)
@@ -137,7 +138,7 @@ The checks run cheapest and most certain first, and **all of them run before any
 | `dry_run` | Report what would happen and stop. |
 | version, capability | A client that can't show the question gets a clear refusal, never a silent refund. |
 | no answers yet | Return `InputRequiredResult`: the question, and the sealed fingerprint of the arguments. |
-| answer | Only `accept` *with* `confirm: true` refunds; anything else is "declined" or "cancelled". |
+| answer | Only `accept` *with* `confirm` exactly `true` refunds; anything else is "declined" or "cancelled". The final review found an earlier version accepted any truthy value, so a client sending the string `"no"` would have refunded; `test_accept_with_non_boolean_confirm_is_a_decline` now pins it. |
 
 Two lessons from building it:
 
@@ -165,14 +166,14 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS refunds (
 
 ### The bytes
 
-Over HTTP (`TOOLY_USER=sam tooly serve orders`), the first call and the retry look like this (the 267-character `requestState` is shortened):
+Over HTTP, with login required and Sam's token on both requests (`tooly serve orders --auth http://127.0.0.1:8000`, `tooly login sam`), the first call and the retry look like this (the 317-character `requestState` is shortened):
 
 ```text
 >>> {"order_id": "K-1001", "reason": "tent leaks"}  (tools/call issue_refund)
-<<< {"jsonrpc": "2.0", "id": 1, "result": {"inputRequests": {"confirm": {"method": "elicitation/create", "params": {"message": "Refund $249.00 for order K-1001 to ana.ruiz@mail.example? Reason: tent leaks", "mode": "form", "requestedSchema": {"properties": {"confirm": {"type": "boolean"}}, "required": ["confirm"], "type": "object"}}}}, "requestState": "v1.ouS1IbT0C5RmXDKWO44bX…", "resultType": "input_required", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "kestrel-orders", "version": ""}}}}
->>> {"name": "issue_refund", "arguments": {"order_id": "K-1001", "reason": "tent leaks"}, "requestState": "v1.ouS1IbT0C5RmXDKWO44bX…", "inputResponses": {"confirm": {"action": "accept", "content": {"confirm": true}}}}
+<<< {"jsonrpc": "2.0", "id": 1, "result": {"inputRequests": {"confirm": {"method": "elicitation/create", "params": {"message": "Refund $249.00 for order K-1001 to ana.ruiz@mail.example? Reason: tent leaks", "mode": "form", "requestedSchema": {"properties": {"confirm": {"type": "boolean"}}, "required": ["confirm"], "type": "object"}}}}, "requestState": "v1._YIDkch77vJZmEOtu-vx-…", "resultType": "input_required", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "kestrel-orders", "version": ""}}}}
+>>> {"name": "issue_refund", "arguments": {"order_id": "K-1001", "reason": "tent leaks"}, "requestState": "v1._YIDkch77vJZmEOtu-vx-…", "inputResponses": {"confirm": {"action": "accept", "content": {"confirm": true}}}}
 <<< [{"text": "refunded $249.00 for K-1001 (key auto-fe8f002142a3cfdd) on 2026-12-17", "type": "text"}]  isError=False
-(requestState was 267 characters)
+(requestState was 317 characters)
 ```
 
 The first reply has no `content` at all: it's `resultType: "input_required"` with the question. The retry repeats the same arguments and adds the person's answer and the sealed state. The refund key is `auto-…`, derived because no key was given.
@@ -214,7 +215,7 @@ the same call again, same key -> refunded $249.00 for K-1001 (key auto-c4c134c45
 
 One refund, $249.00, with a derived key. Then the script sends the *same* call again, as a client would after a network error: the same text comes back, no question is asked, and nothing new is written. (The model's answer also adds "the order has been cancelled", which nothing said: the same habit as above.)
 
-**The worked numbers.** Three calls to `issue_refund` in the "yes" run's story (the model's call, its confirmation retry, and the repeat), one row in the refunds table. Of the 19 refund tests, 8 end by checking that *no* refund exists: a decline, a cancel, `confirm: false`, a dry run, a client that can't ask, a legacy client, a tampered state and a failed write. Exactly one path writes a row: an accepted confirmation.
+**The worked numbers.** Three calls to `issue_refund` in the "yes" run's story (the model's call, its confirmation retry, and the repeat), one row in the refunds table. Of the 20 refund tests (one of them run with four non-boolean answers), 10 end by checking that *no* refund exists: a decline, a cancel, `confirm: false`, a non-boolean `confirm`, a dry run, a caller without the refund scope, a client that can't ask, a legacy client, a tampered state and a failed write. Exactly one path writes a row: an accepted confirmation.
 
 ## Self-check
 
