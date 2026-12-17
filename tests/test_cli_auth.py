@@ -26,7 +26,7 @@ def test_ask_token_file_parses():
 
 
 def test_required_scopes_per_server():
-    assert REQUIRED_SCOPES == {"orders": ["orders:read"], "docs": []}
+    assert REQUIRED_SCOPES == {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"]}
 
 
 def test_save_token_is_owner_only_and_replaceable(monkeypatch, tmp_path):

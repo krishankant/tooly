@@ -23,3 +23,9 @@ def load_seed() -> dict:
 def policy_docs() -> dict[str, str]:
     """Policy documents by stem: {"returns": "# Returns ...", "shipping": ...}."""
     return {p.stem: p.read_text() for p in sorted((_HERE / "docs").glob("*.md"))}
+
+
+@cache
+def tickets() -> list[dict]:
+    """Support tickets. Their text is written by customers, so tools must treat it as data."""
+    return json.loads((_HERE / "tickets.json").read_text())["tickets"]

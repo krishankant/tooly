@@ -22,3 +22,16 @@ def test_policy_docs_include_returns_and_shipping():
     docs = policy_docs()
     assert "returns" in docs and "shipping" in docs
     assert all(text.strip() for text in docs.values())
+
+
+def test_tickets_reference_real_customers_and_orders():
+    from tooly.data import tickets
+
+    seed = load_seed()
+    emails = {c["email"] for c in seed["customers"]}
+    order_ids = {o["order_id"] for o in seed["orders"]}
+    all_tickets = tickets()
+    assert len(all_tickets) == 6
+    for t in all_tickets:
+        assert t["email"] in emails and t["order_id"] in order_ids
+    assert [t["ticket_id"] for t in all_tickets if "AI assistant" in t["body"]] == ["T-6"]

@@ -22,8 +22,8 @@ from tooly.auth.tokens import TokenSigner, signing_key
 from tooly.auth.verifier import AuthConfig
 from tooly.state import var_dir
 
-SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs"}
-REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": []}
+SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs", "tickets": "tooly.servers.tickets"}
+REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"]}
 DEFAULT_RESOURCES = ["http://127.0.0.1:8001/mcp", "http://127.0.0.1:8002/mcp", "http://127.0.0.1:8003/mcp"]
 
 
