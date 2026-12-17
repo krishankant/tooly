@@ -15,4 +15,4 @@ A course on **building MCP servers and running them safely**. You build the tool
 | `tests/` | the test suite (`uv run pytest`; Ollama tests: `uv run pytest -m live`) |
 | `tools/check_listings.py` | checks that the code shown in a chapter matches the code at that chapter's tag |
 
-Status: Plan 1 in progress (chapters 00–05).
+Status: Plan 1 complete: chapters 00–05. Chapters 06–15 are coming.

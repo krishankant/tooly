@@ -67,6 +67,8 @@ flowchart LR
 
 **Who decides decides the primitive.** Tools are chosen by the model, resources by the app, prompts by the user. The same policy can be offered all three ways; each puts different text in front of the model, at a different cost. → [04](concepts/04-resources-and-prompts.md)
 
+**Wording is a prompt; measure it.** Names, descriptions and errors are all the model knows about a tool. On this course's small model, clear wording took the right-tool rate from 13 in 20 to 20 in 20, and was cheaper per right answer despite longer descriptions. Keep results small with pages and a cursor tied to its query. → [05](concepts/05-tool-design.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -76,7 +78,7 @@ flowchart LR
 | 02 | [MCP on the wire](concepts/02-mcp-on-the-wire.md) | a raw exchange with a server, by hand | ready |
 | 03 | [Your first server](concepts/03-first-server.md) | the orders server; the agent uses it | ready |
 | 04 | [Resources and prompts](concepts/04-resources-and-prompts.md) | the docs server: three ways to reach a policy | ready |
-| 05 | Designing tools models use well | error results, paging, a measured wording test | coming |
+| 05 | [Designing tools models use well](concepts/05-tool-design.md) | error results, paging, a measured wording test | ready |
 | 06 | Going remote | Streamable HTTP, many clients, older versions | coming |
 | 07 | Login | a local OAuth server; servers check tokens | coming |
 | 08 | Authorization inside the server | who may see which order | coming |
