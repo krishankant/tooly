@@ -75,6 +75,8 @@ flowchart LR
 
 **A token says who; the server decides what.** Every read goes through one accessor that knows which data this caller may see, a test keeps every tool on it, and someone else's item looks exactly like a missing one. One tool with the server's full access undoes it all. → [08](concepts/08-authorization.md)
 
+**Write tools wait for a person, and act once.** A refund checks everything first, asks a person through elicitation (in 2026-07-28: an `input_required` reply and a retry with the answer), records once per idempotency key, and can be run dry. The program owns the key, not the model. → [09](concepts/09-write-tools.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -88,7 +90,7 @@ flowchart LR
 | 06 | [Going remote](concepts/06-going-remote.md) | Streamable HTTP, many clients, older versions | ready |
 | 07 | [Login](concepts/07-login.md) | a local OAuth server; servers check tokens | ready |
 | 08 | [Authorization inside the server](concepts/08-authorization.md) | who may see which order | ready |
-| 09 | Write tools and human approval | a refund that waits for a yes | coming |
+| 09 | [Write tools and human approval](concepts/09-write-tools.md) | a refund that waits for a yes | ready |
 | 10 | When tools attack | poisoning, rug pulls, injection via ticket text | coming |
 | 11 | The MCP gateway I: one front door | aggregation, namespacing, allow-lists | coming |
 | 12 | The MCP gateway II: watching and limiting | audit log, traces, rate limits | coming |
