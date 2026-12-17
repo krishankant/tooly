@@ -87,7 +87,7 @@ flowchart LR
 
 **Strangers need a way to trust you without meeting you.** A client proves who it is with a document at its own URL (fetched carefully: the host is checked before any request), a package proves who published it through the registry's namespace, and a release is compared with the last one before it ships (version 3: 4 breaking changes). The registry checks who published, not what the code does. → [14](concepts/14-publishing.md)
 
-**Judge a gateway by tests you can run.** Six scenarios ran against tooly's gateway (6 work) and LiteLLM (3 work, 1 partial, 1 not supported, 1 not run without Postgres); three more products were read about, not run, and labelled so. No product's docs mentioned pinning tool definitions. → [15](concepts/15-capstone.md)
+**Judge a gateway by tests you can run.** Six scenarios ran against tooly's gateway (6 work) and LiteLLM (3 work, 1 partial, 1 not supported, 1 not run without Postgres); three more products were read about, not run, and labelled so. Only LiteLLM's docs mention pinning tool definitions, and only as a fixed copy of the description, not a refusal. → [15](concepts/15-capstone.md)
 
 ## The chapters
 

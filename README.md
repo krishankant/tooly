@@ -32,7 +32,7 @@ A course on **building MCP servers and running them safely**. You build the tool
 | `uv run tooly gateway audit --limit 20` | the gateway's latest audit rows | 12 |
 | `TOOLY_TRACE=1 uv run tooly …` | write trace spans to `var/` (set it for every process you want in the trace) | 12 |
 | `uv run tooly gateway pins` | pinned tool definitions: approved, pending or changed (with the change) | 13 |
-| `uv run tooly gateway approve vendor.track_parcel` | approve one tool as its upstream shows it now | 13 |
+| `uv run tooly gateway approve vendor.track_parcel DIGEST` | approve one tool, as the definition you reviewed (`DIGEST` is the start of its hash, after `now` in `gateway pins`) | 13 |
 | `uv run tooly compat OLD.json NEW.json` | compare two `tools/list` results; exits 1 if anything breaks old callers | 14 |
 
 Lab state (tokens, the signing key, refunds) lives in `var/`, or wherever `TOOLY_VAR` points.

@@ -68,17 +68,18 @@ The gateway trades the caller's token for a token for one upstream. The authoriz
 
 The new token has the same user and scopes, a different audience, and never outlives the token it came from. (RFC 8693 also defines an `act` claim "to express that delegation has occurred and identify the acting party", which would let the orders server see that the gateway made the call; the lab's tokens don't carry it, so to the orders server the call looks like Sam's own.)
 
-The gateway asks for one token per user and upstream, and reuses it until 30 seconds before it expires:
+The gateway asks for one token per caller's token and upstream, and reuses it until 30 seconds before it expires. The key is the caller's exact token (its hash), not only who they are: the first version keyed on the user's name, and the course's final review showed Ana getting the orders server's answer with a fresh token that carried *no* scopes, because the token exchanged earlier for her wider one was still cached. A test now checks exactly that.
 
 ```python title="tooly/gateway/proxy.py"
     async def token_for(upstream: Upstream, subject: str, raw: str | None) -> str | None:
         if exchange is None or upstream.url is None or raw is None:
             return None
-        cached = upstream_tokens.get((subject, upstream.url))
+        key = (hashlib.sha256(raw.encode()).hexdigest(), upstream.url)
+        cached = upstream_tokens.get(key)
         if cached and cached[1] - 30 > time.time():      # reuse until 30 s before it expires
             return cached[0]
         token, expires_at = await anyio.to_thread.run_sync(exchange, raw, upstream.url)
-        upstream_tokens[(subject, upstream.url)] = (token, expires_at)
+        upstream_tokens[key] = (token, expires_at)
         return token
 ```
 
@@ -157,6 +158,18 @@ Working it through, with `inventory.search` limited to 20 a minute:
 - calls 22–25 arrive within the same second and are refused the same way: 5 refused in all.
 
 The refusal is an ordinary tool error with the wait in its text, so a model can read it, and a sensible one stops. The team's own limit (60 a minute) was never reached: 25 calls is fewer than 60.
+
+One call is let through without a token: the second round of a confirmation, which brings back the person's answer. It finishes a call that already took a token, so with a limit of one refund a minute, the refund can still be confirmed. The first version decided "second round" from the request itself: did it carry `inputResponses`? The client sets that field, so the final review sent `inputResponses: {}` with every search and was never limited. Now the gateway remembers each question it relayed (user, tool, and the `requestState` the upstream sealed into it), and only a retry bringing one of those back skips the limit, once:
+
+```python title="tooly/gateway/proxy.py"
+                question = (subject, name, params.request_state or "")
+                if question in open_questions:             # a retry finishes a call already counted
+                    open_questions.discard(question)
+                else:
+                    refusal = over_limit(team, name)
+```
+
+The lesson is general: a limit can't be skipped on the say-so of the caller it limits.
 
 ### A cap on result size
 

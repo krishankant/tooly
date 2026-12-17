@@ -125,7 +125,7 @@ These were read on 2026-12-17 and **not run**. "Not found" means not on the page
 
 Kong's plugin is in its paid edition: "This plugin is only available as part of our AI Gateway Enterprise offering." Portkey's MCP gateway is now documented as part of Prisma AIRS AI Gateway.
 
-No product's docs mention pinning tool definitions. That's the scenario most worth asking a vendor about.
+None of these three products' docs mention pinning tool definitions. LiteLLM's do (`pinned_tools`, used in scenario 5), but as a fixed copy of the description clients see, not a check that refuses a changed tool and tells an admin. That's the scenario most worth asking a vendor about.
 
 ### Build versus buy
 
@@ -138,7 +138,7 @@ The tooly gateway is 636 lines (`tooly/gateway/`). Here is what it lacks that a 
 - **A connection per call, and a program launch per stdio call.** 9.1 ms per call over HTTP in chapter 11; over 300 ms for the vendor's stdio server in chapter 13.
 - **Not done at all:** Tasks (chapter 12), Skills and Apps (chapters 13–14), sandboxing stdio servers (chapter 13).
 
-And what it has that the docs of these four products didn't show: definition pins with admin approval, and the 2026-07-28 confirmation relay. Both can be added in front of, or behind, a product.
+And what it has that the docs of these four products didn't show: definition pins that refuse a changed tool until an admin approves it, and the 2026-07-28 confirmation relay. Both can be added in front of, or behind, a product.
 
 A reasonable path for Kestrel: adopt a product for the parts that are operations work (high availability, UI, identity, a real database), run the six scenarios against it before signing, and keep a small layer of its own for whatever fails, pins first.
 
