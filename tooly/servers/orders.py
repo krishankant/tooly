@@ -16,11 +16,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from tooly.auth.verifier import AuthConfig, server_auth_kwargs
-from tooly.data import load_seed
-
-def _orders() -> dict[str, dict]:
-    return {o["order_id"]: o for o in load_seed()["orders"]}
-
+from tooly.auth.principal import current_principal, orders_visible_to
 
 def _describe(order: dict) -> str:
     items = ", ".join(order["items"])
@@ -32,7 +28,8 @@ def _describe(order: dict) -> str:
 
 def lookup_order(order_id: str) -> str:
     """Look up one Kestrel order by its id, for example K-1001. Returns items, total and status."""
-    order = _orders().get(order_id.strip().upper())
+    order = orders_visible_to(current_principal()).get(order_id.strip().upper())
+    # Someone else's order gets the same answer as one that doesn't exist: no existence leak.
     if order is None:
         raise ToolError(f"no order {order_id}; order ids look like K-1001")
     return _describe(order)
@@ -65,8 +62,11 @@ def list_orders(email: str, status: str | None = None, limit: int = 5, cursor: s
     status (processing, shipped or delivered). Returns at most `limit` orders; if there are more,
     the reply ends with next_cursor: pass it back as `cursor` to get the next page."""
     email = email.strip().lower()
+    principal = current_principal()
+    if "orders:read:all" not in principal.scopes and email != principal.email:
+        raise ToolError("you can only list your own orders")
     key = _query_key(email, status)
-    matches = [o for o in load_seed()["orders"]
+    matches = [o for o in orders_visible_to(principal).values()
                if o["email"] == email and (status is None or o["status"] == status)]
     if not matches:
         return f"no orders for {email}" + (f" with status {status}" if status else "")
