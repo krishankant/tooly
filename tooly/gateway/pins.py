@@ -1,9 +1,10 @@
 """Pinning tool definitions (chapter 13): the gateway remembers what each tool looked like when
 it was approved, and hides any tool that has changed since.
 
-A tool's definition is its name, description, input schema and annotations: everything the model
-reads. The hash covers exactly those, written as JSON with sorted keys, so reordering keys changes
-nothing and changing any word does.
+A tool's definition is its name, title, description, input and output schemas and annotations:
+everything the model or the client reads (OWASP's MCP Security Cheat Sheet asks for the complete
+definition, not only the description). The hash covers exactly those, written as JSON with
+sorted keys, so reordering keys changes nothing and changing any word does.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from tooly.gateway.store import GatewayStore
 
 def tool_hash(tool: types.Tool) -> str:
     shown = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
-    definition = {key: shown.get(key) for key in ("name", "description", "inputSchema", "annotations")}
+    definition = {key: shown.get(key) for key in ("name", "title", "description", "inputSchema", "outputSchema", "annotations")}
     return hashlib.sha256(json.dumps(definition, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
