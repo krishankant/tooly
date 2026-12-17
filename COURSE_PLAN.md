@@ -1,0 +1,110 @@
+# tooly: course plan
+
+**[← Repository Home](README.md)** · **[The ideas in plain words](#the-ideas-in-plain-words)** · **[The chapters](#the-chapters)** · **[Setup](#setup)**
+
+---
+
+tooly teaches two things: **how to build MCP servers** that other people and agents depend on, and **how to run them safely** inside a company. MCP (Model Context Protocol) is the open standard for connecting AI apps to tools and data. You build Kestrel Outfitters' servers one chapter at a time, put them behind login and approval, and then build the gateway that every tool call goes through.
+
+The ideas are general. Every concept is explained first without reference to any product. Then it's shown in a **real, publicly reported incident or official documentation**, with a link. Only then is it built and tried in the lab.
+
+tooly is the seventh course in the series. You don't need the others; where it borrows from them, the short version is on the page.
+
+| Course | Teaches |
+| --- | --- |
+| harnessy | Building an agent harness |
+| raggy | Building RAG |
+| evally | Measuring quality |
+| guardy | Attacking and defending LLM apps |
+| shippy | Running an LLM app in production |
+| gatey | The gateway every model call goes through |
+| **tooly** | **Building MCP servers, and running them safely** |
+
+## How the chapters explain things
+
+Every chapter follows the same steps:
+
+1. **Words you'll meet**: a short glossary table.
+2. **The idea in one sentence.**
+3. **An everyday analogy**, with a note on where it breaks down.
+4. **The generic architecture**: a Mermaid diagram with an "In words:" caption.
+5. **A real example**, with a link to the source. Incidents are never invented.
+6. **The tutorial**: exact commands and the real output, plus a walk-through of one specific case.
+7. **Self-check, Key terms, Sources.**
+
+Numbers you measure in a tutorial are real. Any other number is marked *illustrative*.
+
+## The protocol version
+
+tooly teaches **MCP 2026-07-28**, the current version, using the official Python SDK (`mcp` 2.3 or later, before 3). That version is *stateless*: there's no opening handshake, and every request carries its own protocol version and client details. Many servers and tools you'll meet still speak the previous version (2025-11-25), which opened with an `initialize` handshake; chapter 03 shows one such tool, and chapter 06 explains the difference. If you follow a tutorial elsewhere that imports `FastMCP`, that's the 1.x SDK: in 2.x the class is `MCPServer`.
+
+## The lab: tooly
+
+```mermaid
+flowchart LR
+    U[you: tooly ask] --> AG
+    subgraph AG[agent]
+        L[loop] --> M[model: Ollama<br/>or a scripted fake]
+        L --> TS[tool sets]
+    end
+    TS -->|MCP over stdio| OS[orders server<br/>lookup_order, list_orders]
+    TS -->|MCP over stdio| DS[docs server<br/>policies, search, a prompt]
+    OS --> DATA[(Kestrel data)]
+    DS --> DATA
+```
+
+*In words: you ask the agent a question. Its loop sends the question and the available tools to a local model, and when the model asks for a tool, the loop calls it on an MCP server. The orders and docs servers read Kestrel's invented shop data. Later chapters put login, approval and a gateway between the agent and the servers.*
+
+## The ideas in plain words
+
+**Tools need a protocol.** If every app writes its own copy of every tool, the copies drift and the work grows as apps × systems. Wrap each system once as an MCP server and every app can use it. → [00](concepts/00-why-a-protocol.md)
+
+**The model asks; your program runs.** A model never runs a tool. It answers with a request to call one; your program runs it and sends the result back, as many times as needed. Mistakes go back to the model as readable errors, not crashes. → [01](concepts/01-tool-calling.md)
+
+**MCP is just messages.** JSON-RPC lines over a pipe (or HTTP): discover the server, list its tools, call one. Knowing the bytes makes every later chapter easier to debug. → [02](concepts/02-mcp-on-the-wire.md)
+
+## The chapters
+
+| # | Chapter | You build | Status |
+| --- | --- | --- | --- |
+| 00 | [Why tools need a protocol](concepts/00-why-a-protocol.md) | — (one tool copied into two apps) | ready |
+| 01 | [Tool calling in one chapter](concepts/01-tool-calling.md) | the agent loop, with a local tool | coming |
+| 02 | [MCP on the wire](concepts/02-mcp-on-the-wire.md) | a raw exchange with a server, by hand | coming |
+| 03 | First server | the orders server; the agent uses it | coming |
+| 04 | Resources and prompts | the docs server: three ways to reach a policy | coming |
+| 05 | Designing tools models use well | error results, paging, a measured wording test | coming |
+| 06 | Going remote | Streamable HTTP, many clients, older versions | coming |
+| 07 | Login | a local OAuth server; servers check tokens | coming |
+| 08 | Authorization inside the server | who may see which order | coming |
+| 09 | Write tools and human approval | a refund that waits for a yes | coming |
+| 10 | When tools attack | poisoning, rug pulls, injection via ticket text | coming |
+| 11 | The MCP gateway I: one front door | aggregation, namespacing, allow-lists | coming |
+| 12 | The MCP gateway II: watching and limiting | audit log, traces, rate limits | coming |
+| 13 | Trusting other people's servers | vetting, pinning tool definitions | coming |
+| 14 | Publishing a public server | OAuth for strangers, versioning, packaging | coming |
+| 15 | Capstone: tooly gateway vs LiteLLM | the same scenarios through both | coming |
+
+Each chapter is tagged in git (`ch00`, `ch01`, …), so `git checkout ch03` shows the code exactly as that chapter describes it.
+
+## Setup
+
+```bash
+# 1. Python tools
+curl -LsSf https://astral.sh/uv/install.sh | sh   # if you don't have uv
+uv sync
+
+# 2. A local model (for chapters that use a real model)
+ollama pull llama3.2:3b
+
+# 3. Run the tests (no network, no Ollama needed)
+uv run pytest
+
+# 4. Ask the agent something, using the orders server
+uv run tooly ask "Where is order K-1001?" --server orders
+```
+
+Optional: Node.js, for the MCP Inspector (`npx @modelcontextprotocol/inspector`), and Claude Code, to use the same servers from a real client.
+
+## Sources
+
+Each chapter lists its own sources. The protocol itself: [MCP specification 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28).
