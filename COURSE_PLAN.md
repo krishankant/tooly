@@ -85,6 +85,8 @@ flowchart LR
 
 **Someone else's server: give little, pin everything.** Run the exact version you reviewed, start it with only the settings it needs (10 variables became 5), and hash each tool's whole definition at approval: when the vendor's update rewrote a description, the tool vanished until an admin looked again. Pins catch changed words, not changed code. → [13](concepts/13-trusting-servers.md)
 
+**Strangers need a way to trust you without meeting you.** A client proves who it is with a document at its own URL (fetched carefully: the host is checked before any request), a package proves who published it through the registry's namespace, and a release is compared with the last one before it ships (version 3: 4 breaking changes). The registry checks who published, not what the code does. → [14](concepts/14-publishing.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -103,7 +105,7 @@ flowchart LR
 | 11 | [A gateway: one front door](concepts/11-gateway-front-door.md) | aggregation, namespacing, allow-lists, the confused deputy | ready |
 | 12 | [The gateway watches and limits](concepts/12-gateway-watching-limiting.md) | token exchange, audit log, rate limits, result caps, traces | ready |
 | 13 | [Trusting other people's servers](concepts/13-trusting-servers.md) | vetting, version and definition pins, least-privilege launch | ready |
-| 14 | Publishing a public server | OAuth for strangers, versioning, packaging | coming |
+| 14 | [Publishing a server for strangers](concepts/14-publishing.md) | client metadata documents, packaging with uv, the MCP Registry, compatibility checks | ready |
 | 15 | Capstone: tooly gateway vs LiteLLM | the same scenarios through both | coming |
 
 Each chapter is tagged in git (`ch00`, `ch01`, …), so `git checkout ch03` shows the code exactly as that chapter describes it.

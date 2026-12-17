@@ -16,6 +16,7 @@ A course on **building MCP servers and running them safely**. You build the tool
 | `tooly/data/` | Kestrel's invented data: customers, orders, policy documents, support tickets |
 | `tooly/evals/` | the tool-choice eval (chapter 05) and the attack lab (chapter 10) |
 | `examples/chNN/` | the code each chapter's tutorial runs |
+| `packages/kestrel-stock-mcp/` | the public stock server as a package, with its registry entry (chapter 14) |
 | `tests/` | the test suite (`uv run pytest`; Ollama tests: `uv run pytest -m live`) |
 | `tools/check_listings.py` | checks that the code shown in a chapter matches the code at that chapter's tag |
 
@@ -32,6 +33,7 @@ A course on **building MCP servers and running them safely**. You build the tool
 | `TOOLY_TRACE=1 uv run tooly …` | write trace spans to `var/` (set it for every process you want in the trace) | 12 |
 | `uv run tooly gateway pins` | pinned tool definitions: approved, pending or changed (with the change) | 13 |
 | `uv run tooly gateway approve vendor.track_parcel` | approve one tool as its upstream shows it now | 13 |
+| `uv run tooly compat OLD.json NEW.json` | compare two `tools/list` results; exits 1 if anything breaks old callers | 14 |
 
 Lab state (tokens, the signing key, refunds) lives in `var/`, or wherever `TOOLY_VAR` points.
 
