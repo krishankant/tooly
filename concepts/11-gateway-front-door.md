@@ -149,19 +149,19 @@ inventory offers 'search': Search stock items by name or SKU, for example "tent"
 gateway offers 'tickets.search': Search support tickets' subject and body for some text, for example "zip". Case doesn't matter.
 gateway offers 'inventory.search': Search stock items by name or SKU, for example "tent" or "TEN-RDG2". Case doesn't matter.
 --- the cost of the extra hop: 20 calls of inventory.stock_level each way
-direct:  0.023 s, 1.2 ms per call
-gateway: 0.388 s, 19.4 ms per call
+direct:  0.022 s, 1.1 ms per call
+gateway: 0.183 s, 9.1 ms per call
 ```
 
 Connected directly, both servers offer a tool called `search`, and an agent connected to both would see two tools with one name. Through the gateway they are `tickets.search` and `inventory.search`.
 
 **What the extra hop costs.** Measured once, on one laptop:
 
-- direct: 0.023 s ÷ 20 calls = 0.00115 s, printed as 1.2 ms per call;
-- gateway: 0.388 s ÷ 20 calls = 0.0194 s = 19.4 ms per call;
-- the gateway adds 19.4 − 1.2 = 18.2 ms per call.
+- direct: 0.022 s ÷ 20 calls = 0.0011 s = 1.1 ms per call;
+- gateway: 0.183 s ÷ 20 calls = 0.00915 s, printed as 9.1 ms per call;
+- the gateway adds 9.1 − 1.1 = 8.0 ms per call.
 
-Most of that is a new connection to the upstream for every call: the gateway opens it, says hello (`server/discover`), makes the call and closes it. Chapter 12's trace shows those steps one by one. Keeping connections open would cut it, at the price of a gateway that has to manage them. For tools called a few times per answer, 18 ms is small next to a model's seconds.
+Most of that is a new connection to the upstream for every call: the gateway opens it, says hello (`server/discover`), lists the upstream's tools (chapter 13's check that the tool hasn't changed), makes the call and closes it. Chapter 12's trace shows those steps one by one, and also how this number was once 340 ms. Keeping connections open would cut it, at the price of a gateway that has to manage them. For tools called a few times per answer, 8 ms is small next to a model's seconds.
 
 Now `uv run python examples/ch11/team_views.py`, which logs in as Sam and as Ana and tries a few calls as each:
 

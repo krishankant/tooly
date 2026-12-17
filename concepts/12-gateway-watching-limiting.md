@@ -101,14 +101,14 @@ Compare with chapter 11's two wrong lines. Sam's ticket search now returns T-6, 
 The gateway writes one row per call, in SQLite, *whatever happens*: the row is written in a `finally:` block, so a refusal, an upstream error or a cancelled call still leaves a row. `uv run tooly gateway audit --limit 8` shows the latest:
 
 ```text
-15:32:18  ana  storefront inventory.search       rate_limited       4.5 ms      0 chars  {"text": "tent"}
-15:32:18  ana  storefront inventory.search       rate_limited       4.6 ms      0 chars  {"text": "tent"}
-15:32:18  ana  storefront inventory.search       rate_limited       4.3 ms      0 chars  {"text": "tent"}
-15:32:18  ana  storefront inventory.search       rate_limited       4.0 ms      0 chars  {"text": "tent"}
-15:32:44  sam  support    orders.list_orders     tool_error        33.9 ms    225 chars  {}
-15:32:45  sam  support    tickets.search         ok                19.1 ms    383 chars  {"text": "e"}
-15:32:46  sam  support    docs.search_policies   ok                71.9 ms    276 chars  {"query": "return"}
-15:32:46  sam  support    tickets.list_open_tickets ok                 7.1 ms    327 chars  {}
+15:41:56  ana  storefront inventory.search       ok                 6.1 ms     88 chars  {"text": "tent"}
+15:41:56  ana  storefront inventory.search       ok                 6.3 ms     88 chars  {"text": "tent"}
+15:41:56  ana  storefront inventory.search       ok                 6.1 ms     88 chars  {"text": "tent"}
+15:41:56  ana  storefront inventory.search       rate_limited       4.4 ms      0 chars  {"text": "tent"}
+15:41:56  ana  storefront inventory.search       rate_limited       4.2 ms      0 chars  {"text": "tent"}
+15:41:56  ana  storefront inventory.search       rate_limited       4.1 ms      0 chars  {"text": "tent"}
+15:41:56  ana  storefront inventory.search       rate_limited       3.8 ms      0 chars  {"text": "tent"}
+15:41:56  ana  storefront inventory.search       rate_limited       4.0 ms      0 chars  {"text": "tent"}
 ```
 
 Each row is time, user, team, tool, outcome, duration, the size of the result, and the arguments (the first 500 characters). The `rate_limited` rows come from the loop below. Two things are deliberately *not* stored: the result text (it can hold customer data, and its size is enough to spot a problem) and anything from the token.
@@ -166,7 +166,7 @@ A tool result goes straight into the model's context. One huge result can push o
     cut = full[:limit] + f"\n[truncated by the gateway: {limit} of {len(full)} characters]"
 ```
 
-None of the lab's results come close to 4000 characters (the longest in the audit log above is 383), so the test suite shows it with the cap set to 50. A search for "t" in inventory returns 360 characters; through a gateway with a 50-character cap the model gets:
+None of the lab's results come close to 4000 characters (an answered search in the audit rows above is 88), so the test suite shows it with the cap set to 50. A search for "t" in inventory returns 360 characters; through a gateway with a 50-character cap the model gets:
 
 ```text
 360
@@ -185,66 +185,79 @@ Set `TOOLY_TRACE=1` for every process (the auth server, the four upstreams, the 
 
 ```text
 [the person is asked] Refund $249.00 for order K-1001 to ana.ruiz@mail.example? Reason: The customer's Ridge 2 tent from order K-1001 leaks. -> yes
-tool orders.issue_refund({'order_id': 'K-1001', 'reason': "The customer's Ridge 2 tent from order K-1001 leaks.", 'amount': 'null', 'dry_run': 'false', 'idempotency_key': 'null'}) -> refunded $249.00 for K-1001 (key auto-c4c134c452bdcc87) on 2026-12-17
+tool orders.issue_refund({'dry_run': 'false', 'idempotency_key': 'null', 'order_id': 'K-1001', 'reason': "The customer's Ridge 2 tent from order K-1001 leaks.", 'amount': 'null'}) -> refunded $249.00 for K-1001 (key auto-c4c134c452bdcc87) on 2026-12-17
 answer: The refund for the order K-1001 has been processed. The amount refunded is $249.00. The refund was successful, and the order has been updated to reflect the refund. If you have any further questions or concerns, please don't hesitate to ask.
---- trace cc580180fb4b6e4d8cf2d281399797c2: 41 spans from 6 processes
-agent turn  [agent]  +0.0 ms, 11957.5 ms
-  MCP send server/discover  [agent]  +18.8 ms, 15.1 ms
-    server/discover  [tooly-gateway]  +30.8 ms, 1.1 ms
-  MCP send tools/list  [agent]  +37.5 ms, 423.1 ms
-    tools/list  [tooly-gateway]  +38.3 ms, 421.1 ms
-      MCP send server/discover  [tooly-gateway]  +58.0 ms, 13.0 ms
-        server/discover  [kestrel-orders]  +68.7 ms, 1.3 ms
-      MCP send tools/list  [tooly-gateway]  +71.4 ms, 2.3 ms
-        tools/list  [kestrel-orders]  +72.5 ms, 0.5 ms
-      MCP send server/discover  [tooly-gateway]  +78.2 ms, 10.8 ms
-        server/discover  [kestrel-docs]  +87.6 ms, 0.7 ms
-      MCP send tools/list  [tooly-gateway]  +89.3 ms, 1.5 ms
-        tools/list  [kestrel-docs]  +90.0 ms, 0.3 ms
-      MCP send server/discover  [tooly-gateway]  +93.1 ms, 9.4 ms
-        server/discover  [kestrel-tickets]  +101.0 ms, 0.6 ms
-      MCP send tools/list  [tooly-gateway]  +102.8 ms, 1.9 ms
-        tools/list  [kestrel-tickets]  +103.8 ms, 0.3 ms
-      MCP send server/discover  [tooly-gateway]  +107.8 ms, 9.5 ms
-        server/discover  [kestrel-inventory]  +114.2 ms, 0.7 ms
-      MCP send tools/list  [tooly-gateway]  +117.5 ms, 2.4 ms
-        tools/list  [kestrel-inventory]  +118.3 ms, 1.2 ms
-      MCP send server/discover  [tooly-gateway]  +126.2 ms, 274.2 ms
-      MCP send tools/list  [tooly-gateway]  +400.9 ms, 0.8 ms
-  MCP send tools/call orders.issue_refund  [agent]  +9024.1 ms, 619.0 ms
-    tools/call orders.issue_refund  [tooly-gateway]  +9617.4 ms, 18.8 ms
-      gateway tools/call orders.issue_refund  [tooly-gateway]  +9617.6 ms, 18.4 ms
-        MCP send server/discover  [tooly-gateway]  +9619.2 ms, 5.1 ms
-          server/discover  [kestrel-orders]  +9623.3 ms, 0.2 ms
-        MCP send tools/list  [tooly-gateway]  +9624.6 ms, 1.5 ms
-          tools/list  [kestrel-orders]  +9625.4 ms, 0.2 ms
-        MCP send tools/call issue_refund  [tooly-gateway]  +9628.9 ms, 5.6 ms
-          tools/call issue_refund  [kestrel-orders]  +9629.7 ms, 4.2 ms
-  MCP send tools/call orders.issue_refund  [agent]  +9647.3 ms, 409.5 ms
-    tools/call orders.issue_refund  [tooly-gateway]  +10003.6 ms, 52.4 ms
-      gateway tools/call orders.issue_refund  [tooly-gateway]  +10003.9 ms, 51.8 ms
-        MCP send server/discover  [tooly-gateway]  +10004.8 ms, 2.0 ms
-          server/discover  [kestrel-orders]  +10006.2 ms, 0.1 ms
-        MCP send tools/list  [tooly-gateway]  +10007.0 ms, 1.1 ms
-          tools/list  [kestrel-orders]  +10007.6 ms, 0.1 ms
-        MCP send tools/call issue_refund  [tooly-gateway]  +10008.6 ms, 2.2 ms
-          tools/call issue_refund  [kestrel-orders]  +10009.2 ms, 1.2 ms
+--- trace 24b26eeedce3649221c4542ca1236583: 41 spans from 6 processes
+agent turn  [agent]  +0.0 ms, 4278.0 ms
+  MCP send server/discover  [agent]  +21.4 ms, 13.2 ms
+    server/discover  [tooly-gateway]  +31.5 ms, 1.1 ms
+  MCP send tools/list  [agent]  +39.0 ms, 726.2 ms
+    tools/list  [tooly-gateway]  +40.0 ms, 721.2 ms
+      MCP send server/discover  [tooly-gateway]  +56.0 ms, 13.3 ms
+        server/discover  [kestrel-orders]  +65.3 ms, 1.7 ms
+      MCP send tools/list  [tooly-gateway]  +70.0 ms, 2.6 ms
+        tools/list  [kestrel-orders]  +71.3 ms, 0.7 ms
+      MCP send server/discover  [tooly-gateway]  +83.6 ms, 15.6 ms
+        server/discover  [kestrel-docs]  +93.9 ms, 3.9 ms
+      MCP send tools/list  [tooly-gateway]  +99.5 ms, 1.5 ms
+        tools/list  [kestrel-docs]  +100.3 ms, 0.3 ms
+      MCP send server/discover  [tooly-gateway]  +103.7 ms, 15.9 ms
+        server/discover  [kestrel-tickets]  +115.7 ms, 2.0 ms
+      MCP send tools/list  [tooly-gateway]  +119.8 ms, 2.2 ms
+        tools/list  [kestrel-tickets]  +120.8 ms, 0.6 ms
+      MCP send server/discover  [tooly-gateway]  +126.4 ms, 15.9 ms
+        server/discover  [kestrel-inventory]  +139.8 ms, 1.2 ms
+      MCP send tools/list  [tooly-gateway]  +142.5 ms, 2.1 ms
+        tools/list  [kestrel-inventory]  +143.5 ms, 0.6 ms
+      MCP send server/discover  [tooly-gateway]  +155.7 ms, 541.1 ms
+      MCP send tools/list  [tooly-gateway]  +703.6 ms, 1.3 ms
+  MCP send tools/call orders.issue_refund  [agent]  +2591.6 ms, 59.1 ms
+    tools/call orders.issue_refund  [tooly-gateway]  +2606.0 ms, 43.7 ms
+      gateway tools/call orders.issue_refund  [tooly-gateway]  +2606.9 ms, 42.5 ms
+        MCP send server/discover  [tooly-gateway]  +2611.3 ms, 18.1 ms
+          server/discover  [kestrel-orders]  +2623.8 ms, 3.8 ms
+        MCP send tools/list  [tooly-gateway]  +2630.1 ms, 2.4 ms
+          tools/list  [kestrel-orders]  +2631.1 ms, 0.4 ms
+        MCP send tools/call issue_refund  [tooly-gateway]  +2636.4 ms, 10.9 ms
+          tools/call issue_refund  [kestrel-orders]  +2637.5 ms, 9.0 ms
+  MCP send tools/call orders.issue_refund  [agent]  +2653.2 ms, 48.5 ms
+    tools/call orders.issue_refund  [tooly-gateway]  +2654.4 ms, 46.6 ms
+      gateway tools/call orders.issue_refund  [tooly-gateway]  +2655.2 ms, 45.7 ms
+        MCP send server/discover  [tooly-gateway]  +2656.1 ms, 2.8 ms
+          server/discover  [kestrel-orders]  +2658.2 ms, 0.1 ms
+        MCP send tools/list  [tooly-gateway]  +2659.1 ms, 1.4 ms
+          tools/list  [kestrel-orders]  +2659.9 ms, 0.1 ms
+        MCP send tools/call issue_refund  [tooly-gateway]  +2661.3 ms, 4.1 ms
+          tools/call issue_refund  [kestrel-orders]  +2662.2 ms, 2.6 ms
 --- the gateway's audit log for this trace
-sam support orders.issue_refund input_required 18.0 ms {"order_id": "K-1001", "reason": "The customer's Ridge 2 tent from order K-1001 leaks.", "amount": "null", "dry_run": "false", "idempotency_key": "null"}
-sam support orders.issue_refund ok 50.8 ms {"order_id": "K-1001", "reason": "The customer's Ridge 2 tent from order K-1001 leaks.", "amount": "null", "dry_run": "false", "idempotency_key": "null"}
+sam support orders.issue_refund input_required 42.1 ms {"dry_run": "false", "idempotency_key": "null", "order_id": "K-1001", "reason": "The customer's Ridge 2 tent from order K-1001 leaks.", "amount": "null"}
+sam support orders.issue_refund ok 45.0 ms {"dry_run": "false", "idempotency_key": "null", "order_id": "K-1001", "reason": "The customer's Ridge 2 tent from order K-1001 leaks.", "amount": "null"}
 ```
 
 Each line is a span: its name, the process in brackets, when it started after the turn began, and how long it took. Reading it from the top:
 
-- **Listing tools: 421.1 ms at the gateway.** The gateway asks each upstream in turn: say hello (`server/discover`), then `tools/list`. The four HTTP upstreams all answer between +58.0 ms and +119.9 ms (the end of inventory's `tools/list`), 119.9 − 58.0 = 61.9 ms. The last two lines have no child span: that's the vendor server from chapter 13, which the gateway *launches* as a program. Launching it took 274.2 ms, and it writes no spans because the gateway gives it a stripped-down environment without `TOOLY_TRACE` (chapter 13). Its tool is new and unapproved, so it isn't listed.
-- **The model thinks: about 8.6 s.** From the end of the listing (+38.3 + 421.1 = +459.4 ms) to the first call (+9024.1 ms) is 8564.7 ms, with no spans: the model is generating.
-- **The first refund round: 18.4 ms in the gateway.** Hello (5.1 ms), a `tools/list` (1.5 ms; chapter 13's check that the tool hasn't changed since it was approved), then the call (5.6 ms). It returns `input_required`: the orders server is asking the person to confirm.
-- **The second round, carrying "yes": 51.8 ms in the gateway**, the same three steps. The refund is recorded.
-- **The gateway's share.** Its two call rounds took 18.8 + 52.4 = 71.2 ms out of an 11957.5 ms turn: 71.2 ÷ 11957.5 = 0.6% of the time. The model took most of the rest.
+- **Listing tools: 721.2 ms at the gateway.** The gateway asks each upstream in turn: say hello (`server/discover`), then `tools/list`. The four HTTP upstreams answer between +56.0 ms and +144.6 ms (the end of inventory's `tools/list`, +142.5 + 2.1), so 144.6 − 56.0 = 88.6 ms. The last two lines have no child span: that's the vendor server from chapter 13, which the gateway *launches* as a program. Launching it took 541.1 ms, and it writes no spans because the gateway gives it a stripped-down environment without `TOOLY_TRACE` (chapter 13). Its tool is new and unapproved, so it isn't listed.
+- **The model thinks: about 1.8 s.** From the end of the listing (+40.0 + 721.2 = +761.2 ms) to the first call (+2591.6 ms) is 1830.4 ms, with no spans: the model is generating.
+- **The first refund round: 42.5 ms in the gateway.** Hello (18.1 ms), a `tools/list` (2.4 ms; chapter 13's check that the tool hasn't changed since it was approved), then the call (10.9 ms). It returns `input_required`: the orders server is asking the person to confirm.
+- **The second round, carrying "yes": 45.7 ms in the gateway**, the same three steps (2.8, 1.4 and 4.1 ms). The refund is recorded.
+- **The gateway's share.** Listing 721.2 ms plus the two rounds, 43.7 + 46.6 ms: 721.2 + 43.7 + 46.6 = 811.5 ms of a 4278.0 ms turn, 811.5 ÷ 4278.0 = 19.0%. Most of it is the one launch of the vendor program: without its 541.1 ms, 811.5 − 541.1 = 270.4 ms, 6.3% of the turn. The model took most of the rest.
 
-One gap the trace shows and doesn't explain: the agent started sending the first call at +9024.1 ms, but the gateway started handling it at +9617.4 ms, 593.3 ms later. No span covers that time, so the trace can't say where it went; a trace only answers for the steps something measured.
+The audit log has the two rounds too, and each row stores the trace id, so a row can be matched to its tree: `input_required` (42.1 ms) and then `ok` (45.0 ms).
 
-The audit log has the two rounds too, and each row stores the trace id, so a row can be matched to its tree: `input_required` (18.0 ms) and then `ok` (50.8 ms).
+### What a trace caught in this lab
+
+While this chapter was being written, an earlier run of the same refund showed a hole. The agent started sending the first call at +9024.1 ms, but the gateway's span for it started at +9617.4 ms: 9617.4 − 9024.1 = 593.3 ms with no span at all. At the same time chapter 11's hop measured 341.8 ms per call through the gateway against 1.1 ms direct.
+
+A trace can't explain time that nothing measured, but it can say where to look: the time was spent *inside the gateway process, before its handler started*. The cause was in the SDK. Over Streamable HTTP in 2026-07-28, a client may copy some arguments into `Mcp-Param-*` headers, and before running a `tools/call` the SDK checks those headers against the tool's input schema. To find the schema it either calls a lookup the server provides or, if there isn't one, runs the server's whole `tools/list` handler, silently, with no span. The gateway's `tools/list` contacts every upstream and launches the vendor program, so every call paid for a full listing first.
+
+The fix is to give the SDK the lookup. The gateway remembers each tool's input schema from its own listings:
+
+```python title="tooly/gateway/proxy.py"
+    return Gateway(auth, on_list_tools=on_list_tools, on_call_tool=on_call_tool,
+                   get_tool_input_schema=input_schemas.get)
+```
+
+A test (`test_a_call_connects_only_to_its_own_upstream`) now counts the upstream connections one call makes: before the fix, all of them; after, one. The trace above is from the fixed gateway: the agent starts sending at +2591.6 ms and the gateway's span starts at +2606.0 ms, 14.4 ms later. The lesson is general: an unexplained gap in a trace is a finding, and the code that runs before your first span (a framework's own checks) is a common place for it to hide.
 
 ### A non-goal: long-running calls (Tasks)
 
@@ -256,7 +269,7 @@ Every call in this course returns in milliseconds. Some don't: the MCP Tasks ext
 2. Why does the exchanged token never outlive the user's original token?
 3. A team's limit is 30 calls a minute. How long after an empty bucket until one call is allowed?
 4. Why does the audit log store the size of each result but not the text?
-5. In the trace, the gateway handled the first refund round in 18.4 ms. Name the three upstream steps inside it.
+5. In the trace, the gateway handled the first refund round in 42.5 ms. Name the three upstream steps inside it.
 
 <details><summary>Answers</summary>
 
@@ -276,6 +289,7 @@ Every call in this course returns in milliseconds. Some don't: the MCP Tasks ext
 - **Result cap**: long results are cut with a note; structured ones are refused.
 - **Trace / span**: one request's tree of timed steps across processes, joined by the trace id passed inside each message.
 - **Tasks**: an MCP extension for long-running calls; the tooly gateway doesn't support it.
+- **Unexplained gap**: time in a trace that no span covers; a finding, not noise.
 
 ## Sources
 

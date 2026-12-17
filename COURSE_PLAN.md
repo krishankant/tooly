@@ -81,7 +81,7 @@ flowchart LR
 
 **One front door, but whose authority?** A gateway lists every server's tools under `<server>.<tool>` names, shows each team only its allow-list, and checks it again on every call. If it calls the servers as itself, they apply their rules to the wrong person: in the lab, Ana read Ben's order and Sam was refused tickets he may read. → [11](concepts/11-gateway-front-door.md)
 
-**Act as the caller; keep your own record.** The gateway trades each user's token for one per server (token exchange), so each server's own rules apply to the real caller. Every call leaves an audit row whatever happens, token buckets stop loops (25 calls, 20 a minute: 5 refused), long results are cut with a note, and one trace follows a refund through six processes, where the gateway took 0.6% of the time. → [12](concepts/12-gateway-watching-limiting.md)
+**Act as the caller; keep your own record.** The gateway trades each user's token for one per server (token exchange), so each server's own rules apply to the real caller. Every call leaves an audit row whatever happens, token buckets stop loops (25 calls, 20 a minute: 5 refused), long results are cut with a note, and one trace follows a refund through six processes; in this lab a gap in a trace led to a bug that made every call cost 340 ms. → [12](concepts/12-gateway-watching-limiting.md)
 
 ## The chapters
 
