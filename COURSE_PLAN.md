@@ -63,6 +63,8 @@ flowchart LR
 
 **MCP is just messages.** JSON-RPC lines over a pipe (or HTTP): discover the server, list its tools, call one. Knowing the bytes makes every later chapter easier to debug. → [02](concepts/02-mcp-on-the-wire.md)
 
+**Write each tool once, as a server.** Decorated functions become tools; their names, docstrings and type hints become what the model sees. The agent, the tests and the MCP Inspector all use the same copy. → [03](concepts/03-first-server.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -70,7 +72,7 @@ flowchart LR
 | 00 | [Why tools need a protocol](concepts/00-why-a-protocol.md) | — (one tool copied into two apps) | ready |
 | 01 | [Tool calling in one chapter](concepts/01-tool-calling.md) | the agent loop, with a local tool | ready |
 | 02 | [MCP on the wire](concepts/02-mcp-on-the-wire.md) | a raw exchange with a server, by hand | ready |
-| 03 | First server | the orders server; the agent uses it | coming |
+| 03 | [Your first server](concepts/03-first-server.md) | the orders server; the agent uses it | ready |
 | 04 | Resources and prompts | the docs server: three ways to reach a policy | coming |
 | 05 | Designing tools models use well | error results, paging, a measured wording test | coming |
 | 06 | Going remote | Streamable HTTP, many clients, older versions | coming |
