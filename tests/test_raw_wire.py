@@ -23,3 +23,21 @@ def test_bad_id_is_tool_error_not_protocol_error():
     [reply] = exchange([request(1, "tools/call", {"name": "lookup_order", "arguments": {"order_id": "K-9999"}})])
     assert "error" not in reply
     assert reply["result"]["isError"] is True
+
+
+
+def test_unknown_tool_is_reported_as_tool_error_by_this_sdk():
+    # The spec lists "Unknown tool" under protocol errors; mcp 2.3.0 returns it as an isError result.
+    # Chapter 02 shows both. If a later SDK switches to the spec's JSON-RPC error, this test says so.
+    [reply] = exchange([request(1, "tools/call", {"name": "cancel_order", "arguments": {"order_id": "K-1001"}})])
+    assert reply["result"]["isError"] is True and "Unknown tool: cancel_order" in reply["result"]["content"][0]["text"]
+
+
+def test_malformed_request_is_protocol_error():
+    [reply] = exchange([request(1, "tools/call", {"arguments": {"order_id": "K-1001"}})])  # no tool name
+    assert "result" not in reply and reply["error"]["code"] == -32602
+
+
+def test_unknown_method_is_protocol_error():
+    [reply] = exchange([request(1, "orders/cancel")])
+    assert reply["error"]["code"] == -32601

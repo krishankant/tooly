@@ -47,7 +47,8 @@ if __name__ == "__main__":
         request(2, "tools/list"),
         request(3, "tools/call", {"name": "lookup_order", "arguments": {"order_id": "K-1001"}}),
         request(4, "tools/call", {"name": "lookup_order", "arguments": {"order_id": "K-9999"}}),
+        request(5, "tools/call", {"arguments": {"order_id": "K-1001"}}),  # no tool name: a malformed request
     ]
     for out, back in zip(sent, exchange(sent)):
-        print(">>> sent\n" + json.dumps(out, indent=2))
-        print("<<< received\n" + json.dumps(back, indent=2) + "\n")
+        print(">>> " + json.dumps(out))  # exactly the line written to the server's stdin
+        print("<<< " + json.dumps(back) + "\n")  # the line read back from its stdout
