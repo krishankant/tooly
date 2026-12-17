@@ -1,0 +1,71 @@
+# LiteLLM proxy as an MCP gateway over the tooly lab (chapter 15). Config only: no database.
+# Written from LiteLLM's MCP docs fetched 2026-12-17 (docs.litellm.ai/docs/mcp, /mcp_control,
+# /mcp_obo_auth); run against LiteLLM 1.114.0. Each option quotes the doc line it relies on.
+#
+#   export LITELLM_MASTER_KEY=sk-tooly-lab
+#   export TOOLY_GATEWAY_SECRET="$(cat "$TOOLY_VAR/gateway.secret")"
+#   uvx --from 'litellm[proxy]==1.114.0' --with 'a2a-sdk>=1.1,<2' litellm --config ops/litellm.yaml --host 127.0.0.1 --port 4000
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+mcp_servers:
+  # "Transport: Defaults to http in config.yaml." / "http - Streamable HTTP transport"
+  # "Set auth_type: oauth2_token_exchange on the MCP server." (OBO: "LiteLLM uses that bearer token
+  #  as the RFC 8693 subject_token ... LiteLLM forwards only the exchanged scoped token to the MCP server.")
+  # "audience — Recommended — Resource identifier for the MCP server. LiteLLM sends this as the
+  #  token exchange audience."
+  orders:
+    url: "http://127.0.0.1:8001/mcp"
+    transport: "http"
+    auth_type: oauth2_token_exchange
+    token_exchange_endpoint: "http://127.0.0.1:8000/token"
+    client_id: "tooly-gateway"
+    client_secret: os.environ/TOOLY_GATEWAY_SECRET
+    audience: "http://127.0.0.1:8001/mcp"
+
+  docs:
+    url: "http://127.0.0.1:8002/mcp"
+    transport: "http"
+    auth_type: oauth2_token_exchange
+    token_exchange_endpoint: "http://127.0.0.1:8000/token"
+    client_id: "tooly-gateway"
+    client_secret: os.environ/TOOLY_GATEWAY_SECRET
+    audience: "http://127.0.0.1:8002/mcp"
+
+  tickets:
+    url: "http://127.0.0.1:8003/mcp"
+    transport: "http"
+    auth_type: oauth2_token_exchange
+    token_exchange_endpoint: "http://127.0.0.1:8000/token"
+    client_id: "tooly-gateway"
+    client_secret: os.environ/TOOLY_GATEWAY_SECRET
+    audience: "http://127.0.0.1:8003/mcp"
+
+  inventory:
+    url: "http://127.0.0.1:8004/mcp"
+    transport: "http"
+    auth_type: oauth2_token_exchange
+    token_exchange_endpoint: "http://127.0.0.1:8000/token"
+    client_id: "tooly-gateway"
+    client_secret: os.environ/TOOLY_GATEWAY_SECRET
+    audience: "http://127.0.0.1:8004/mcp"
+    # "Set rpm on the MCP server itself to cap the total requests it receives from every caller ...
+    #  all keys, teams and users share one bucket" — the only limit that needs no database.
+    rpm: 20
+
+  # The vendor's server, run by scenarios.py on 8025 so it can ship its next release.
+  # "pinned_tools maps each tool name to the description and input schema your clients should see."
+  vendor:
+    url: "http://127.0.0.1:8025/mcp"
+    transport: "http"
+    pinned_tools:
+      track_parcel:
+        description: "Track a Kestrel parcel by its tracking id (for example KP-4471) and say where it is."
+        input_schema:
+          type: object
+          properties:
+            tracking_id: {title: "Tracking Id", type: string}
+            notes: {default: "", title: "Notes", type: string}
+          required: [tracking_id]
+          title: track_parcelArguments

@@ -102,3 +102,22 @@ def test_gateway_secret_is_created_once_owner_only(monkeypatch, tmp_path):
     first = gateway_secret()
     assert first == gateway_secret() and len(first) >= 32
     assert (tmp_path / "gateway.secret").stat().st_mode & 0o777 == 0o600
+
+
+def test_audience_names_the_resource_too(http, clock):
+    # RFC 8693 2.1 has both `resource` (a URI) and `audience` (a logical name); some gateways send only audience.
+    reply = http.post("/token", data=form(resource=None, audience=ORDERS))
+    assert reply.status_code == 200, reply.text
+    assert TokenSigner(KEY).verify(reply.json()["access_token"], clock()).resource == ORDERS
+
+
+@pytest.mark.parametrize("extra", [{"audience": GATEWAY}, {"audience": "http://elsewhere/mcp"},
+                                   {"audience": ORDERS + "x"}])
+def test_resource_and_audience_must_agree(http, extra):
+    reply = http.post("/token", data=form(**extra))      # resource=ORDERS, audience something else
+    assert reply.status_code == 400 and reply.json()["error"] == "invalid_target"
+
+
+def test_audience_cannot_name_the_gateway(http):
+    reply = http.post("/token", data=form(resource=None, audience=GATEWAY))
+    assert reply.status_code == 400 and reply.json()["error"] == "invalid_target"

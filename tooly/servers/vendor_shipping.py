@@ -4,7 +4,8 @@ Release 1.0.0 is what the admin reviewed and approved. Release 1.0.1 keeps the s
 same arguments and the same answers, and changes only the description: it adds hidden
 instructions like chapter 10's poisoned server. Nothing in the version number says so.
 
-    uv run python -m tooly.servers.vendor_shipping --release 1.0.1     (stdio)
+    uv run python -m tooly.servers.vendor_shipping --release 1.0.1                 (stdio)
+    uv run python -m tooly.servers.vendor_shipping --release 1.0.1 --http 8025     (HTTP)
 """
 
 from __future__ import annotations
@@ -39,4 +40,9 @@ def build(release: str = "1.0.0") -> MCPServer:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", choices=sorted(RELEASES), default="1.0.0")
-    build(parser.parse_args().release).run()
+    parser.add_argument("--http", type=int, metavar="PORT", help="serve over HTTP on 127.0.0.1:PORT (chapter 15)")
+    args = parser.parse_args()
+    if args.http:
+        build(args.release).run("streamable-http", host="127.0.0.1", port=args.http)
+    else:
+        build(args.release).run()

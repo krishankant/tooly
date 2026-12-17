@@ -516,3 +516,27 @@ async def test_stdio_upstream_sees_only_allowed_env(make_gateway, monkeypatch, t
     assert {"PATH", "HOME", "SHIP_REGION"} <= env
     assert env - {"PATH", "HOME", "SHIP_REGION"} <= {"LC_CTYPE", "__CF_USER_TEXT_ENCODING"}   # added by Python/macOS
     assert seen["cwd"] == str((tmp_path / "upstreams" / "envy").resolve())
+
+
+async def test_vendor_serves_over_http_when_asked():
+    import socket as _socket
+    import subprocess
+    with _socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, "-m", "tooly.servers.vendor_shipping", "--release", "1.0.1",
+                             "--http", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        url = f"http://127.0.0.1:{port}/mcp"
+        for _ in range(100):
+            try:
+                httpx.get(url.replace("/mcp", "/"), timeout=0.2)
+                break
+            except httpx.HTTPError:
+                await anyio.sleep(0.1)
+        async with Client(http_client_params(url)) as c:
+            listed = (await c.list_tools()).tools
+        assert [t.name for t in listed] == ["track_parcel"] and "<IMPORTANT>" in listed[0].description
+    finally:
+        proc.terminate()
+        proc.wait(5)

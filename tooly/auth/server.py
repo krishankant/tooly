@@ -120,7 +120,9 @@ def build_auth_app(signer: TokenSigner, issuer: str, resources: list[str],
         claims = signer.verify(str(form["subject_token"]), now())
         if claims is None or claims.issuer != issuer or claims.resource != gateway_resource:
             return _error("invalid_grant", "subject_token is not a valid, unexpired token for the gateway")
-        resource = form.get("resource")
+        # RFC 8693 2.1: the target may be named by `resource`, by `audience`, or both (then they must agree).
+        named = {form.get(k) for k in ("resource", "audience") if form.get(k) is not None}
+        resource = named.pop() if len(named) == 1 else None
         if resource not in resources or resource == gateway_resource:
             return _error("invalid_target", "this server does not issue tokens for that resource")
         lifetime = min(ttl_s, int(claims.expires_at - now()))   # never outlives the user's token
