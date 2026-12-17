@@ -54,6 +54,7 @@ def _free_port() -> int:
 
 
 def _serve(app, port: int) -> None:
+    logging.getLogger().setLevel(logging.WARNING)       # building servers turned on INFO logging
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     deadline = time.monotonic() + 10
@@ -230,7 +231,6 @@ class ToolyTarget(Target):
 
         gateway = build_gateway(config, connect=connect, auth=AuthConfig(issuer, url["gateway"]), exchange=exchange)
         _serve(gateway.streamable_http_app(), ports["gateway"])
-        logging.getLogger().setLevel(logging.WARNING)       # building servers turned on INFO logging
         user_scopes = {"ana": "orders:read", "sam": "orders:read orders:read:all orders:refund tickets:read"}
         self.tokens = {u: obtain_token(http, issuer, u, url["gateway"], s) for u, s in user_scopes.items()}
         self.url = url["gateway"]

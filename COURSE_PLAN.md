@@ -87,6 +87,8 @@ flowchart LR
 
 **Strangers need a way to trust you without meeting you.** A client proves who it is with a document at its own URL (fetched carefully: the host is checked before any request), a package proves who published it through the registry's namespace, and a release is compared with the last one before it ships (version 3: 4 breaking changes). The registry checks who published, not what the code does. → [14](concepts/14-publishing.md)
 
+**Judge a gateway by tests you can run.** Six scenarios ran against tooly's gateway (6 work) and LiteLLM (3 work, 1 partial, 1 not supported, 1 not run without Postgres); three more products were read about, not run, and labelled so. No product's docs mentioned pinning tool definitions. → [15](concepts/15-capstone.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -106,7 +108,7 @@ flowchart LR
 | 12 | [The gateway watches and limits](concepts/12-gateway-watching-limiting.md) | token exchange, audit log, rate limits, result caps, traces | ready |
 | 13 | [Trusting other people's servers](concepts/13-trusting-servers.md) | vetting, version and definition pins, least-privilege launch | ready |
 | 14 | [Publishing a server for strangers](concepts/14-publishing.md) | client metadata documents, packaging with uv, the MCP Registry, compatibility checks | ready |
-| 15 | Capstone: tooly gateway vs LiteLLM | the same scenarios through both | coming |
+| 15 | [Capstone: the same six tests against two gateways](concepts/15-capstone.md) | runnable scenarios for tooly and LiteLLM, a labelled docs-only comparison, build versus buy | ready |
 
 Each chapter is tagged in git (`ch00`, `ch01`, …), so `git checkout ch03` shows the code exactly as that chapter describes it.
 

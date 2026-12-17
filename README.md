@@ -37,4 +37,4 @@ A course on **building MCP servers and running them safely**. You build the tool
 
 Lab state (tokens, the signing key, refunds) lives in `var/`, or wherever `TOOLY_VAR` points.
 
-Status: Plan 2 complete: chapters 00–10. Chapters 11–15 are coming.
+Status: Plan 3 complete: chapters 00–15.
