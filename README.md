@@ -30,6 +30,8 @@ A course on **building MCP servers and running them safely**. You build the tool
 | `uv run tooly gateway serve --auth http://127.0.0.1:8000` | the gateway on port 8010, configured by `ops/tooly.toml` | 11 |
 | `uv run tooly gateway audit --limit 20` | the gateway's latest audit rows | 12 |
 | `TOOLY_TRACE=1 uv run tooly …` | write trace spans to `var/` (set it for every process you want in the trace) | 12 |
+| `uv run tooly gateway pins` | pinned tool definitions: approved, pending or changed (with the change) | 13 |
+| `uv run tooly gateway approve vendor.track_parcel` | approve one tool as its upstream shows it now | 13 |
 
 Lab state (tokens, the signing key, refunds) lives in `var/`, or wherever `TOOLY_VAR` points.
 

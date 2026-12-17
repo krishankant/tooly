@@ -83,6 +83,8 @@ flowchart LR
 
 **Act as the caller; keep your own record.** The gateway trades each user's token for one per server (token exchange), so each server's own rules apply to the real caller. Every call leaves an audit row whatever happens, token buckets stop loops (25 calls, 20 a minute: 5 refused), long results are cut with a note, and one trace follows a refund through six processes; in this lab a gap in a trace led to a bug that made every call cost 340 ms. → [12](concepts/12-gateway-watching-limiting.md)
 
+**Someone else's server: give little, pin everything.** Run the exact version you reviewed, start it with only the settings it needs (10 variables became 5), and hash each tool's whole definition at approval: when the vendor's update rewrote a description, the tool vanished until an admin looked again. Pins catch changed words, not changed code. → [13](concepts/13-trusting-servers.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -100,7 +102,7 @@ flowchart LR
 | 10 | [When tools attack](concepts/10-when-tools-attack.md) | poisoning, rug pulls, injection via ticket text | ready |
 | 11 | [A gateway: one front door](concepts/11-gateway-front-door.md) | aggregation, namespacing, allow-lists, the confused deputy | ready |
 | 12 | [The gateway watches and limits](concepts/12-gateway-watching-limiting.md) | token exchange, audit log, rate limits, result caps, traces | ready |
-| 13 | Trusting other people's servers | vetting, pinning tool definitions | coming |
+| 13 | [Trusting other people's servers](concepts/13-trusting-servers.md) | vetting, version and definition pins, least-privilege launch | ready |
 | 14 | Publishing a public server | OAuth for strangers, versioning, packaging | coming |
 | 15 | Capstone: tooly gateway vs LiteLLM | the same scenarios through both | coming |
 
