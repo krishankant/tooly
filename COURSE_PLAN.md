@@ -65,6 +65,8 @@ flowchart LR
 
 **Write each tool once, as a server.** Decorated functions become tools; their names, docstrings and type hints become what the model sees. The agent, the tests and the MCP Inspector all use the same copy. → [03](concepts/03-first-server.md)
 
+**Who decides decides the primitive.** Tools are chosen by the model, resources by the app, prompts by the user. The same policy can be offered all three ways; each puts different text in front of the model, at a different cost. → [04](concepts/04-resources-and-prompts.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -73,7 +75,7 @@ flowchart LR
 | 01 | [Tool calling in one chapter](concepts/01-tool-calling.md) | the agent loop, with a local tool | ready |
 | 02 | [MCP on the wire](concepts/02-mcp-on-the-wire.md) | a raw exchange with a server, by hand | ready |
 | 03 | [Your first server](concepts/03-first-server.md) | the orders server; the agent uses it | ready |
-| 04 | Resources and prompts | the docs server: three ways to reach a policy | coming |
+| 04 | [Resources and prompts](concepts/04-resources-and-prompts.md) | the docs server: three ways to reach a policy | ready |
 | 05 | Designing tools models use well | error results, paging, a measured wording test | coming |
 | 06 | Going remote | Streamable HTTP, many clients, older versions | coming |
 | 07 | Login | a local OAuth server; servers check tokens | coming |
