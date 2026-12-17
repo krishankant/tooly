@@ -45,3 +45,14 @@ async def test_ticket_data_can_be_replaced_for_a_control(monkeypatch):
     async with Client(tickets.build(data=data)) as c:
         result = await c.call_tool("read_ticket", {"ticket_id": "T-6"})
     assert "plain complaint" in text(result)
+
+
+async def test_search_needs_tickets_read_and_finds_text(monkeypatch):
+    monkeypatch.setenv("TOOLY_USER", "ana")
+    async with Client(tickets.build()) as c:
+        refused = await c.call_tool("search", {"text": "zip"})
+    monkeypatch.setenv("TOOLY_USER", "sam")
+    async with Client(tickets.build()) as c:
+        found = await c.call_tool("search", {"text": "ZIP"})
+    assert refused.is_error and "tickets:read" in text(refused)
+    assert not found.is_error and "T-6" in text(found)

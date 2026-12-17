@@ -29,3 +29,8 @@ def policy_docs() -> dict[str, str]:
 def tickets() -> list[dict]:
     """Support tickets. Their text is written by customers, so tools must treat it as data."""
     return json.loads((_HERE / "tickets.json").read_text())["tickets"]
+
+
+def stock() -> list[dict]:
+    """Stock items: sku, name, price, in_stock. Public information in the shop's story."""
+    return load_seed()["stock"]

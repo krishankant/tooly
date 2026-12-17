@@ -1,0 +1,26 @@
+# The tooly gateway's configuration (chapters 11-13).
+# Every tool a client sees is "<upstream>.<tool>". A team may call exactly the tools its
+# patterns name: "orders.lookup_order" names one tool, "orders.*" names all of orders' tools.
+
+resource = "http://127.0.0.1:8010/mcp"   # the gateway's own URL: tokens must be issued for it
+max_result_chars = 4000                  # longer tool results are cut (chapter 12)
+
+[upstreams.orders]
+url = "http://127.0.0.1:8001/mcp"
+
+[upstreams.docs]
+url = "http://127.0.0.1:8002/mcp"
+
+[upstreams.tickets]
+url = "http://127.0.0.1:8003/mcp"
+
+[upstreams.inventory]
+url = "http://127.0.0.1:8004/mcp"
+
+[teams.support]
+users = ["sam"]
+tools = ["orders.*", "tickets.*", "docs.*", "inventory.*"]
+
+[teams.storefront]
+users = ["ana", "ben"]
+tools = ["orders.lookup_order", "orders.list_orders", "docs.*", "inventory.*"]

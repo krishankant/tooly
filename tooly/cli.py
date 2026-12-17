@@ -22,9 +22,10 @@ from tooly.auth.tokens import TokenSigner, signing_key
 from tooly.auth.verifier import AuthConfig
 from tooly.state import var_dir
 
-SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs", "tickets": "tooly.servers.tickets"}
-REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"]}
-DEFAULT_RESOURCES = ["http://127.0.0.1:8001/mcp", "http://127.0.0.1:8002/mcp", "http://127.0.0.1:8003/mcp"]
+SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs", "tickets": "tooly.servers.tickets",
+           "inventory": "tooly.servers.inventory"}
+REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"], "inventory": []}
+DEFAULT_RESOURCES = [f"http://127.0.0.1:{port}/mcp" for port in (8001, 8002, 8003, 8004, 8010)]
 
 
 def terminal_confirm(read=input):
@@ -101,6 +102,22 @@ def _serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _gateway_serve(args: argparse.Namespace) -> int:
+    from tooly import serve
+    from tooly.gateway.config import load_config
+    from tooly.gateway.proxy import build_gateway
+
+    config = load_config(Path(args.config))
+    url = f"http://{args.host}:{args.port}/mcp"
+    if url != config.resource:
+        # Tokens are issued for config.resource; serving anywhere else would refuse every one of them.
+        print(f"refusing to serve at {url}: {args.config} says the gateway's resource is {config.resource}",
+              file=sys.stderr)
+        return 2
+    serve.run_http(build_gateway(config, auth=AuthConfig(args.auth, url)), args.host, args.port)
+    return 0
+
+
 def _auth_server(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -159,10 +176,19 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--auth", help="require tokens from this authorization server, e.g. http://127.0.0.1:8000")
     serve.set_defaults(func=_serve)
 
+    gateway = sub.add_parser("gateway", help="the MCP gateway (chapters 11-13)")
+    gsub = gateway.add_subparsers(dest="gateway_cmd", required=True)
+    gserve = gsub.add_parser("serve", help="serve the gateway over Streamable HTTP")
+    gserve.add_argument("--config", default="ops/tooly.toml")
+    gserve.add_argument("--host", default="127.0.0.1")
+    gserve.add_argument("--port", type=int, default=8010)
+    gserve.add_argument("--auth", required=True, help="the authorization server, e.g. http://127.0.0.1:8000")
+    gserve.set_defaults(func=_gateway_serve)
+
     auth = sub.add_parser("auth-server", help="run the lab's local OAuth server")
     auth.add_argument("--port", type=int, default=8000)
     auth.add_argument("--resource", action="append", default=[],
-                      help="an MCP server URL it may issue tokens for (repeatable; default 8001-8003)")
+                      help="an MCP server URL it may issue tokens for (repeatable; default 8001-8004 and 8010)")
     auth.add_argument("--ttl", type=int, default=900, help="lifetime of the tokens it issues, in seconds")
     auth.set_defaults(func=_auth_server)
 

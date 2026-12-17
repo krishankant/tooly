@@ -26,7 +26,7 @@ def test_ask_token_file_parses():
 
 
 def test_required_scopes_per_server():
-    assert REQUIRED_SCOPES == {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"]}
+    assert REQUIRED_SCOPES == {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"], "inventory": []}
 
 
 def test_save_token_is_owner_only_and_replaceable(monkeypatch, tmp_path):
@@ -86,3 +86,30 @@ def test_serve_without_tooly_user_starts(monkeypatch):
     monkeypatch.setattr(tooly.serve, "run_http", lambda *a, **k: started.append(a))
     monkeypatch.delenv("TOOLY_USER", raising=False)
     assert main(["serve", "orders"]) == 0 and len(started) == 1
+
+
+def test_default_resources_include_inventory_and_gateway():
+    from tooly.cli import DEFAULT_RESOURCES
+    assert {"http://127.0.0.1:8004/mcp", "http://127.0.0.1:8010/mcp"} <= set(DEFAULT_RESOURCES)
+
+
+def test_gateway_serve_starts_the_gateway(monkeypatch, tmp_path):
+    import tooly.serve
+    from mcp.server.lowlevel import Server
+    from tooly.cli import main
+    started = []
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    monkeypatch.setattr(tooly.serve, "run_http", lambda *a, **k: started.append(a))
+    assert main(["gateway", "serve", "--config", "ops/tooly.toml", "--auth", "http://127.0.0.1:8000"]) == 0
+    server, host, port = started[0]
+    assert isinstance(server, Server) and server.name == "tooly-gateway" and (host, port) == ("127.0.0.1", 8010)
+
+
+def test_gateway_serve_refuses_a_port_that_is_not_its_resource(monkeypatch, capsys):
+    import tooly.serve
+    from tooly.cli import main
+    started = []
+    monkeypatch.setattr(tooly.serve, "run_http", lambda *a, **k: started.append(a))
+    assert main(["gateway", "serve", "--config", "ops/tooly.toml", "--port", "9999",
+                 "--auth", "http://127.0.0.1:8000"]) == 2
+    assert started == [] and "resource" in capsys.readouterr().err

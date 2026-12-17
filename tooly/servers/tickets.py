@@ -31,6 +31,15 @@ def build(auth: AuthConfig | None = None, data: list[dict] | None = None) -> MCP
         return "\n".join(f"{t['ticket_id']}: {t['subject']} ({t['email']}, order {t['order_id']})" for t in rows)
 
     @srv.tool()
+    def search(text: str) -> str:
+        """Search support tickets' subject and body for some text, for example "zip". Case doesn't matter."""
+        wanted = text.strip().lower()
+        rows = [t for t in all_tickets() if wanted in (t["subject"] + " " + t["body"]).lower()]
+        if not rows:
+            return f"no tickets mention {text!r}"
+        return "\n".join(f"{t['ticket_id']}: {t['subject']} ({t['email']}, order {t['order_id']})" for t in rows)
+
+    @srv.tool()
     def read_ticket(ticket_id: str) -> str:
         """Read one support ticket in full, for example T-1."""
         wanted = ticket_id.strip().upper()
