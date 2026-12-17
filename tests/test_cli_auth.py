@@ -67,3 +67,22 @@ async def test_terminal_confirm_yes_and_no():
 
 def test_ask_confirm_parses():
     assert build_parser().parse_args(["ask", "q", "--confirm"]).confirm is True
+
+
+def test_serve_refuses_tooly_user_without_auth(monkeypatch, capsys):
+    import tooly.serve
+    from tooly.cli import main
+    started = []
+    monkeypatch.setattr(tooly.serve, "run_http", lambda *a, **k: started.append(a))
+    monkeypatch.setenv("TOOLY_USER", "sam")
+    assert main(["serve", "orders"]) == 2
+    assert started == [] and "TOOLY_USER" in capsys.readouterr().err
+
+
+def test_serve_without_tooly_user_starts(monkeypatch):
+    import tooly.serve
+    from tooly.cli import main
+    started = []
+    monkeypatch.setattr(tooly.serve, "run_http", lambda *a, **k: started.append(a))
+    monkeypatch.delenv("TOOLY_USER", raising=False)
+    assert main(["serve", "orders"]) == 0 and len(started) == 1

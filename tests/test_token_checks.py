@@ -50,6 +50,15 @@ def test_garbage_token(setup):
     assert_refused(call(setup[0], "not-a-token"))
 
 
+def test_non_ascii_token_is_401_not_500(setup):
+    headers = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2026-07-28",
+               "Mcp-Method": "tools/call", "Mcp-Name": "lookup_order",
+               "Authorization": "Bearer a.b.\u00e9".encode("utf-8")}
+    reply = httpx.post(setup[0], json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {}},
+                       headers=headers)
+    assert_refused(reply)
+
+
 def test_bad_signature(setup):
     url, _ = setup
     assert_refused(call(url, TokenSigner(b"x" * 32).issue("ana", ["orders:read"], url, 900, time.time(), issuer=ISSUER)))

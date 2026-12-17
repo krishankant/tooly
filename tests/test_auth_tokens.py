@@ -28,7 +28,7 @@ def test_expired_is_rejected():
     assert s.verify(token, now=1901.0) is None
 
 
-@pytest.mark.parametrize("bad", ["abc", "a.b", "a.b.c", "", "...."])
+@pytest.mark.parametrize("bad", ["abc", "a.b", "a.b.c", "", "....", "a.b.\u00e9"])
 def test_malformed_is_rejected(bad):
     assert TokenSigner(KEY).verify(bad, now=0.0) is None
 

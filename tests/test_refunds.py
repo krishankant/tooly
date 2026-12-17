@@ -58,6 +58,12 @@ async def test_accept_with_confirm_false_is_a_decline(store):
     assert "not refunded: declined" in text(result) and store.find_by_order("K-1001") is None
 
 
+@pytest.mark.parametrize("value", ["no", "false", 1, "yes"])
+async def test_accept_with_non_boolean_confirm_is_a_decline(store, value):
+    result = await refund(answering("accept", {"confirm": value}))
+    assert "not refunded: declined" in text(result) and store.find_by_order("K-1001") is None
+
+
 async def test_client_that_cannot_ask_is_refused(store):
     result = await refund(None)
     assert result.is_error and "needs a client that can ask the user to confirm" in text(result)

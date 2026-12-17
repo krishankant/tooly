@@ -154,7 +154,8 @@ def issue_refund(order_id: str, reason: str, ctx: Context, amount: float | None 
     answer = answers.get("confirm")
     if answer is None or answer.action == "cancel":
         return "not refunded: cancelled"
-    if answer.action != "accept" or not (answer.content or {}).get("confirm"):
+    # Only a real boolean true moves money: a string "no" is truthy.
+    if answer.action != "accept" or (answer.content or {}).get("confirm") is not True:
         return "not refunded: declined"
     try:
         refund = store.record(idempotency_key, order_id, amount, reason, principal.subject)

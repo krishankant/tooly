@@ -58,7 +58,8 @@ class TokenSigner:
         if len(parts) != 3 or not all(parts):
             return None
         signing_input = f"{parts[0]}.{parts[1]}"
-        if not hmac.compare_digest(self._sign(signing_input), parts[2]):
+        # Compare bytes: compare_digest refuses non-ASCII str, and a refusal must never be a crash.
+        if not hmac.compare_digest(self._sign(signing_input).encode(), parts[2].encode()):
             return None
         try:
             payload = json.loads(_unb64(parts[1]))

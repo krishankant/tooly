@@ -88,6 +88,11 @@ async def _ask(args: argparse.Namespace) -> int:
 def _serve(args: argparse.Namespace) -> int:
     from tooly.serve import run_http
 
+    if os.environ.get("TOOLY_USER") and not args.auth:
+        # TOOLY_USER is a stdio identity. Over HTTP without login, every caller would become that user.
+        print("refusing to serve: TOOLY_USER is set but --auth is not; over HTTP every caller would act "
+              "as that user. Unset TOOLY_USER or add --auth.", file=sys.stderr)
+        return 2
     module = importlib.import_module(SERVERS[args.name])
     auth = None
     if args.auth:
