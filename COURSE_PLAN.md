@@ -71,6 +71,8 @@ flowchart LR
 
 **Remote servers are stateless.** Over Streamable HTTP every message is one POST to one URL, and in 2026-07-28 each carries its own version and client details, so any copy of a server can answer it. Older clients still open sessions; the SDK's server speaks both. → [06](concepts/06-going-remote.md)
 
+**A token says who, what, where and until when.** Servers accept a token only if it's genuinely signed by the company's authorization server, unexpired, issued for this server (its audience) and carries the needed scopes. Anything else gets a 401 pointing at where to log in. → [07](concepts/07-login.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -82,7 +84,7 @@ flowchart LR
 | 04 | [Resources and prompts](concepts/04-resources-and-prompts.md) | the docs server: three ways to reach a policy | ready |
 | 05 | [Designing tools models use well](concepts/05-tool-design.md) | error results, paging, a measured wording test | ready |
 | 06 | [Going remote](concepts/06-going-remote.md) | Streamable HTTP, many clients, older versions | ready |
-| 07 | Login | a local OAuth server; servers check tokens | coming |
+| 07 | [Login](concepts/07-login.md) | a local OAuth server; servers check tokens | ready |
 | 08 | Authorization inside the server | who may see which order | coming |
 | 09 | Write tools and human approval | a refund that waits for a yes | coming |
 | 10 | When tools attack | poisoning, rug pulls, injection via ticket text | coming |
