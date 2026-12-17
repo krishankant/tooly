@@ -61,8 +61,8 @@ def serve(app, port: int) -> None:
 async def main() -> None:
     serve(Starlette(routes=[Route("/{p:path}", page)]), 8030)
     stock = kestrel_stock_mcp.build(**server_auth_kwargs(AuthConfig(AUTH, STOCK)))
-    serve(stock.streamable_http_app(), 8020)
     logging.getLogger().setLevel(logging.WARNING)   # building the server turned on INFO logging
+    serve(stock.streamable_http_app(), 8020)
 
     print(f"--- logging in as client {ME} (never registered)")
     with httpx.Client() as http:
