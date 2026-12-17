@@ -13,7 +13,7 @@ from pathlib import Path
 
 import anyio
 import httpx
-from mcp import Client
+from mcp import Client, types
 
 from tooly.agent.loop import run_agent
 from tooly.agent.mcp_tools import CombinedToolSet, McpToolSet, http_client_params, stdio_params
@@ -25,6 +25,16 @@ from tooly.state import var_dir
 SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs"}
 REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": []}
 DEFAULT_RESOURCES = ["http://127.0.0.1:8001/mcp", "http://127.0.0.1:8002/mcp", "http://127.0.0.1:8003/mcp"]
+
+
+def terminal_confirm(read=input):
+    """An elicitation callback that asks the person at the terminal: anything but y/yes declines."""
+    async def callback(context, params):
+        answer = read(f"\n{params.message} [y/N] ").strip().lower()
+        if answer in ("y", "yes"):
+            return types.ElicitResult(action="accept", content={"confirm": True})
+        return types.ElicitResult(action="decline")
+    return callback
 
 
 def shown_path(path: Path) -> str:
@@ -53,12 +63,15 @@ def save_token(user: str, token: str) -> Path:
 async def _ask(args: argparse.Namespace) -> int:
     async with AsyncExitStack() as stack:
         toolsets = []
+        confirm = terminal_confirm() if args.confirm else None
         for name in args.server:
-            client = await stack.enter_async_context(Client(stdio_params(SERVERS[name])))
+            client = await stack.enter_async_context(
+                Client(stdio_params(SERVERS[name]), elicitation_callback=confirm))
             toolsets.append(McpToolSet(client))
         token = Path(args.token_file).read_text().strip() if args.token_file else None
         for url in args.url:
-            client = await stack.enter_async_context(Client(http_client_params(url, token)))
+            client = await stack.enter_async_context(
+                Client(http_client_params(url, token), elicitation_callback=confirm))
             toolsets.append(McpToolSet(client))
         model = OllamaModel(model=args.model, base_url=args.base_url)
         result = await run_agent(args.question, model, CombinedToolSet(toolsets))
@@ -127,6 +140,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="an MCP server to connect to (repeatable)")
     ask.add_argument("--url", action="append", default=[],
                      help="the URL of an MCP server over HTTP, e.g. http://127.0.0.1:8001/mcp (repeatable)")
+    ask.add_argument("--confirm", action="store_true",
+                     help="let servers ask you to confirm actions (refunds) on this terminal")
     ask.add_argument("--token-file", help="send this saved access token to the --url servers")
     ask.add_argument("--model", default="llama3.2:3b")
     ask.add_argument("--base-url", default="http://localhost:11434/v1")

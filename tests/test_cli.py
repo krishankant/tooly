@@ -13,7 +13,7 @@ async def test_combined_toolset_routes_by_name():
         combined = CombinedToolSet([McpToolSet(client)])
         names = [s.name for s in await combined.specs()]
         outcome = await combined.call("lookup_order", {"order_id": "K-1001"})
-    assert names == ["lookup_order", "list_orders"] and "delivered" in outcome.text
+    assert names == ["lookup_order", "list_orders", "issue_refund"] and "delivered" in outcome.text
 
 
 def test_ask_with_ollama_down_exits_1_with_hint(capsys):

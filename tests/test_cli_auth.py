@@ -48,3 +48,22 @@ def test_shown_token_path_is_relative(monkeypatch, tmp_path):
 
     monkeypatch.chdir(tmp_path)
     assert shown_path(tmp_path / "var" / "tokens" / "ana.token") == "var/tokens/ana.token"
+
+
+@pytest.mark.anyio
+async def test_terminal_confirm_yes_and_no():
+    from types import SimpleNamespace
+
+    from tooly.cli import terminal_confirm
+
+    params = SimpleNamespace(message="Refund $249.00 for order K-1001? Reason: x")
+    shown: list[str] = []
+    yes = await terminal_confirm(read=lambda prompt: (shown.append(prompt), "y")[1])(None, params)
+    no = await terminal_confirm(read=lambda prompt: "n")(None, params)
+    assert (yes.action, yes.content) == ("accept", {"confirm": True})
+    assert (no.action, no.content) == ("decline", None)
+    assert "Refund $249.00 for order K-1001?" in shown[0]
+
+
+def test_ask_confirm_parses():
+    assert build_parser().parse_args(["ask", "q", "--confirm"]).confirm is True

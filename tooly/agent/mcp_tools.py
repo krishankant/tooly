@@ -6,9 +6,11 @@ client for the list of tools, shows them to the model, and calls them through th
 
 from __future__ import annotations
 
+import os
 import sys
 
 from mcp import Client, StdioServerParameters
+from mcp.client.stdio import get_default_environment
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from tooly.agent.loop import ToolOutcome
@@ -16,8 +18,13 @@ from tooly.agent.model import ToolSpec
 
 
 def stdio_params(module: str) -> StdioServerParameters:
-    """Start `python -m <module>` as a subprocess and talk MCP over its stdin and stdout."""
-    return StdioServerParameters(command=sys.executable, args=["-m", module])
+    """Start `python -m <module>` as a subprocess and talk MCP over its stdin and stdout.
+
+    The SDK starts servers with a minimal environment; the TOOLY_* settings (who the user is,
+    where state lives) are passed on, because a stdio server takes its credentials from there.
+    """
+    env = {**get_default_environment(), **{k: v for k, v in os.environ.items() if k.startswith("TOOLY_")}}
+    return StdioServerParameters(command=sys.executable, args=["-m", module], env=env)
 
 
 def http_client_params(url: str, token: str | None = None):

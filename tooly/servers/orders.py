@@ -12,10 +12,12 @@ import base64
 import hashlib
 import json
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ElicitRequest, ElicitRequestFormParams, InputRequiredResult
 
 from tooly.auth.verifier import AuthConfig, server_auth_kwargs
+from tooly.refunds import Refund, existing_refund_store, refund_store
 from tooly.auth.principal import current_principal, orders_visible_to
 
 def _describe(order: dict) -> str:
@@ -23,6 +25,10 @@ def _describe(order: dict) -> str:
     line = f"{order['order_id']}: {items}; total ${order['total']:.2f}; status {order['status']}"
     if order.get("delivered_on"):
         line += f" (delivered {order['delivered_on']})"
+    store = existing_refund_store()  # reading never creates the refunds database
+    refund = store.find_by_order(order["order_id"]) if store else None
+    if refund:
+        line += f"; refunded ${refund.amount:.2f} on {refund.day}"
     return line
 
 
@@ -83,14 +89,88 @@ def list_orders(email: str, status: str | None = None, limit: int = 5, cursor: s
     return "\n".join(lines)
 
 
+def _refunded(refund: Refund) -> str:
+    return f"refunded ${refund.amount:.2f} for {refund.order_id} (key {refund.key}) on {refund.day}"
+
+
+def _fingerprint(order_id: str, amount: float, reason: str) -> str:
+    return hashlib.sha256(f"{order_id}|{amount:.2f}|{reason}".encode()).hexdigest()[:16]
+
+
+CONFIRM_SCHEMA = {"type": "object", "properties": {"confirm": {"type": "boolean"}}, "required": ["confirm"]}
+
+
+def issue_refund(order_id: str, reason: str, ctx: Context, amount: float | None = None,
+                 idempotency_key: str | None = None, dry_run: bool = False) -> str | InputRequiredResult:
+    """Refund a delivered order to the customer's original payment method. Needs the orders:refund
+    permission, and a person confirms every refund before it happens. amount defaults to the order
+    total. Leave idempotency_key empty: a repeated call for the same refund never refunds twice.
+    Use dry_run to check what would happen without changing anything."""
+    principal = current_principal()
+    if "orders:refund" not in principal.scopes:
+        raise ToolError("you may not issue refunds")
+    order_id = order_id.strip().upper()
+    order = orders_visible_to(principal).get(order_id)
+    if order is None:
+        raise ToolError(f"no order {order_id}; order ids look like K-1001")
+    amount = order["total"] if amount is None else round(float(amount), 2)
+    if not idempotency_key:  # the program, not the model, owns the key: derive it from the request
+        idempotency_key = "auto-" + _fingerprint(order_id, amount, reason)
+    store = refund_store()
+
+    earlier = store.find_by_key(idempotency_key)
+    if earlier is not None:  # a retry: answer exactly as the first time, change nothing
+        if (earlier.order_id, earlier.amount, earlier.reason) != (order_id, amount, reason):
+            raise ToolError(f"idempotency key {idempotency_key!r} was already used with different arguments")
+        return _refunded(earlier)
+    done = store.find_by_order(order_id)
+    if done is not None:
+        raise ToolError(f"{order_id} was already refunded on {done.day} (key {done.key})")
+    if order["status"] != "delivered":
+        raise ToolError(f"{order_id} is {order['status']}: only delivered orders can be refunded")
+    if not 0 < amount <= order["total"]:
+        raise ToolError(f"${amount:.2f} is more than the order total (${order['total']:.2f}) or not positive")
+    if dry_run:
+        return f"dry run: would refund ${amount:.2f} for {order_id} to {order['email']}; nothing changed"
+
+    # A person confirms. In 2026-07-28 the server can't send a request in the middle of a call:
+    # it answers "input required", and the client calls again with the person's answer.
+    if ctx.protocol_version != "2026-07-28":
+        raise ToolError("refunds need a client speaking protocol 2026-07-28 to ask for confirmation; "
+                        f"this client speaks {ctx.protocol_version}")
+    capabilities = ctx.client_capabilities
+    if capabilities is None or capabilities.elicitation is None:
+        raise ToolError("this tool needs a client that can ask the user to confirm (elicitation)")
+    fingerprint = _fingerprint(order_id, amount, reason)
+    answers = ctx.input_responses
+    if not answers:
+        message = f"Refund ${amount:.2f} for order {order_id} to {order['email']}? Reason: {reason}"
+        return InputRequiredResult(
+            input_requests={"confirm": ElicitRequest(params=ElicitRequestFormParams(
+                message=message, requested_schema=CONFIRM_SCHEMA))},
+            request_state=fingerprint)  # the SDK seals this; we check it on the way back
+    if ctx.request_state != fingerprint:
+        raise ToolError("the confirmation was for a different refund; call again without an answer")
+    answer = answers.get("confirm")
+    if answer is None or answer.action == "cancel":
+        return "not refunded: cancelled"
+    if answer.action != "accept" or not (answer.content or {}).get("confirm"):
+        return "not refunded: declined"
+    try:
+        refund = store.record(idempotency_key, order_id, amount, reason, principal.subject)
+    except Exception as e:  # the transaction rolled back: nothing was written
+        raise ToolError(f"refund not recorded: {e}") from None
+    return _refunded(refund)
+
+
 def build(auth: AuthConfig | None = None) -> MCPServer:
     """A fresh orders server. stdio uses `server` below; HTTP serving builds its own."""
     srv = MCPServer(
         "kestrel-orders",
-        instructions="Kestrel Outfitters' orders. Read-only: look orders up, never change them.",
+        instructions="Kestrel Outfitters' orders: look orders up; refunds need permission and a person's confirmation.",
         **server_auth_kwargs(auth),
     )
-    for tool in (lookup_order, list_orders):
+    for tool in (lookup_order, list_orders, issue_refund):
         srv.tool()(tool)
     return srv
 

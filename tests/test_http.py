@@ -74,4 +74,4 @@ async def test_http_client_params_connects(http_url):
 
     async with Client(http_client_params(http_url(orders.build()))) as client:
         names = [s.name for s in await McpToolSet(client).specs()]
-    assert names == ["lookup_order", "list_orders"]
+    assert names == ["lookup_order", "list_orders", "issue_refund"]

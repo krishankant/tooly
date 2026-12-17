@@ -29,3 +29,16 @@ async def test_agent_uses_mcp_tool():
         result = await run_agent("Where is K-1001?", fake, McpToolSet(client))
     assert result.stop == "answer"
     assert "delivered" in fake.seen[1][-1]["content"]
+
+
+@pytest.mark.anyio
+async def test_stdio_server_sees_tooly_user(monkeypatch, tmp_path):
+    from mcp import Client
+
+    from tooly.agent.mcp_tools import stdio_params
+
+    monkeypatch.setenv("TOOLY_USER", "ben")
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    async with Client(stdio_params("tooly.servers.orders")) as client:
+        result = await client.call_tool("lookup_order", {"order_id": "K-1001"})
+    assert result.is_error  # ben may not see Ana's order: the server knew who was calling
