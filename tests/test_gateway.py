@@ -540,3 +540,21 @@ async def test_vendor_serves_over_http_when_asked():
     finally:
         proc.terminate()
         proc.wait(5)
+
+
+async def test_a_call_connects_only_to_its_own_upstream(make_gateway):
+    """Over HTTP the SDK looks up the called tool's input schema before dispatch (Mcp-Param-* headers).
+    Without get_tool_input_schema it runs the gateway's whole tools/list for that: every upstream, every call."""
+    local, connected = in_process(), []
+
+    def connect(upstream, token, can_ask):
+        connected.append(upstream.name)
+        return local(upstream, token, can_ask)
+
+    gw = make_gateway(connect=connect)
+    async with gw("sam") as c:
+        await c.list_tools()
+        connected.clear()
+        result = await c.call_tool("inventory.stock_level", {"sku": "TEN-RDG2"})
+    assert not result.is_error
+    assert connected == ["inventory"]

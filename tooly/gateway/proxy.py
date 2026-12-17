@@ -126,6 +126,9 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
     store = store or gateway_store()
     tracer = trace.get_tracer("tooly.gateway")
     upstream_tokens: dict[tuple[str, str], tuple[str, float]] = {}
+    # Input schemas from the latest listings, for the SDK's Mcp-Param-* header check before each
+    # tools/call. Without it the SDK runs on_list_tools for every call: every upstream, every time.
+    input_schemas: dict[str, dict] = {}
 
     def caller() -> tuple[str, Team | None, str | None]:
         token = get_access_token()
@@ -159,6 +162,7 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
                 name = f"{upstream.name}.{tool.name}"
                 if allowed(team, name) and pins.check(store, upstream, tool, clock()):
                     tools.append(tool.model_copy(update={"name": name}))
+                    input_schemas[name] = tool.input_schema
         return types.ListToolsResult(tools=tools)
 
     def over_limit(team: Team, name: str) -> str | None:
@@ -237,4 +241,5 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
                     duration_ms=(time.perf_counter() - started) * 1000, result_chars=chars,
                     trace_id=format(context.trace_id, "032x") if context.is_valid else ""))
 
-    return Gateway(auth, on_list_tools=on_list_tools, on_call_tool=on_call_tool)
+    return Gateway(auth, on_list_tools=on_list_tools, on_call_tool=on_call_tool,
+                   get_tool_input_schema=input_schemas.get)
