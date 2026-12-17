@@ -81,6 +81,8 @@ flowchart LR
 
 **One front door, but whose authority?** A gateway lists every server's tools under `<server>.<tool>` names, shows each team only its allow-list, and checks it again on every call. If it calls the servers as itself, they apply their rules to the wrong person: in the lab, Ana read Ben's order and Sam was refused tickets he may read. → [11](concepts/11-gateway-front-door.md)
 
+**Act as the caller; keep your own record.** The gateway trades each user's token for one per server (token exchange), so each server's own rules apply to the real caller. Every call leaves an audit row whatever happens, token buckets stop loops (25 calls, 20 a minute: 5 refused), long results are cut with a note, and one trace follows a refund through six processes, where the gateway took 0.6% of the time. → [12](concepts/12-gateway-watching-limiting.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -97,7 +99,7 @@ flowchart LR
 | 09 | [Write tools and human approval](concepts/09-write-tools.md) | a refund that waits for a yes | ready |
 | 10 | [When tools attack](concepts/10-when-tools-attack.md) | poisoning, rug pulls, injection via ticket text | ready |
 | 11 | [A gateway: one front door](concepts/11-gateway-front-door.md) | aggregation, namespacing, allow-lists, the confused deputy | ready |
-| 12 | The MCP gateway II: watching and limiting | audit log, traces, rate limits | coming |
+| 12 | [The gateway watches and limits](concepts/12-gateway-watching-limiting.md) | token exchange, audit log, rate limits, result caps, traces | ready |
 | 13 | Trusting other people's servers | vetting, pinning tool definitions | coming |
 | 14 | Publishing a public server | OAuth for strangers, versioning, packaging | coming |
 | 15 | Capstone: tooly gateway vs LiteLLM | the same scenarios through both | coming |

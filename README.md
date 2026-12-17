@@ -28,6 +28,8 @@ A course on **building MCP servers and running them safely**. You build the tool
 | `uv run tooly auth-server` | the local stand-in authorization server on port 8000; `--ttl` sets token life | 07 |
 | `uv run tooly login ana` | log in as a lab user and save a token under `var/tokens/` | 07 |
 | `uv run tooly gateway serve --auth http://127.0.0.1:8000` | the gateway on port 8010, configured by `ops/tooly.toml` | 11 |
+| `uv run tooly gateway audit --limit 20` | the gateway's latest audit rows | 12 |
+| `TOOLY_TRACE=1 uv run tooly …` | write trace spans to `var/` (set it for every process you want in the trace) | 12 |
 
 Lab state (tokens, the signing key, refunds) lives in `var/`, or wherever `TOOLY_VAR` points.
 
