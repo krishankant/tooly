@@ -71,8 +71,20 @@ def _upstream(name: str, raw: dict) -> Upstream:
     return Upstream(name, url, command, trust, dict(env))
 
 
+def _per_minute(value, key: str) -> int:
+    # 0, negatives, text and fractions are mistakes, never "unlimited": leave the key out for that.
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ConfigError(f"{key}: must be a positive whole number of calls per minute")
+    return value
+
+
 def _limits(raw: dict, key: str) -> Limits:
-    return Limits(raw.get("calls_per_minute"), dict(raw.get("per_tool", {})))
+    calls = raw.get("calls_per_minute")
+    per_tool = raw.get("per_tool", {})
+    if not isinstance(per_tool, dict):
+        raise ConfigError(f"{key}.per_tool: must be a table of tool = calls per minute")
+    return Limits(None if calls is None else _per_minute(calls, f"{key}.calls_per_minute"),
+                  {tool: _per_minute(n, f"{key}.per_tool.{tool}") for tool, n in per_tool.items()})
 
 
 def _team(name: str, raw: dict, upstreams: dict[str, Upstream]) -> Team:
@@ -88,8 +100,12 @@ def _team(name: str, raw: dict, upstreams: dict[str, Upstream]) -> Team:
         if upstream not in upstreams or not rest:
             raise ConfigError(f"{key}.tools: {pattern!r} must be '<upstream>.<tool>' or '<upstream>.*' "
                               f"with a configured upstream")
-    return Team(name, frozenset(_text(u, f"{key}.users") for u in users), tuple(tools),
+    team = Team(name, frozenset(_text(u, f"{key}.users") for u in users), tuple(tools),
                 _limits(raw.get("limits", {}), f"{key}.limits"))
+    for tool in team.limits.per_tool:
+        if not allowed(team, tool):
+            raise ConfigError(f"{key}.limits.per_tool: {tool} is not a tool this team may call")
+    return team
 
 
 def load_config(path: Path) -> GatewayConfig:

@@ -82,3 +82,20 @@ def signing_key() -> bytes:
         key = secrets.token_bytes(32)
         f.write(key)
     return key
+
+
+def gateway_secret() -> str:
+    """The gateway's client secret, in $TOOLY_VAR/gateway.secret: created once (owner-only), never overwritten.
+
+    The auth server and the gateway both read it: a stand-in for a secret a real deployment
+    would keep in a vault.
+    """
+    path = var_dir() / "gateway.secret"
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return path.read_text().strip()
+    with os.fdopen(fd, "w") as f:
+        secret = secrets.token_urlsafe(32)
+        f.write(secret)
+    return secret

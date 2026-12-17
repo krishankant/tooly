@@ -26,6 +26,7 @@ SERVERS = {"orders": "tooly.servers.orders", "docs": "tooly.servers.docs", "tick
            "inventory": "tooly.servers.inventory"}
 REQUIRED_SCOPES = {"orders": ["orders:read"], "docs": [], "tickets": ["tickets:read"], "inventory": []}
 DEFAULT_RESOURCES = [f"http://127.0.0.1:{port}/mcp" for port in (8001, 8002, 8003, 8004, 8010)]
+GATEWAY_RESOURCE = "http://127.0.0.1:8010/mcp"
 
 
 def terminal_confirm(read=input):
@@ -104,8 +105,10 @@ def _serve(args: argparse.Namespace) -> int:
 
 def _gateway_serve(args: argparse.Namespace) -> int:
     from tooly import serve
+    from tooly.auth.exchange import exchange_token
+    from tooly.auth.tokens import gateway_secret
+    from tooly.gateway import proxy
     from tooly.gateway.config import load_config
-    from tooly.gateway.proxy import build_gateway
 
     config = load_config(Path(args.config))
     url = f"http://{args.host}:{args.port}/mcp"
@@ -114,7 +117,22 @@ def _gateway_serve(args: argparse.Namespace) -> int:
         print(f"refusing to serve at {url}: {args.config} says the gateway's resource is {config.resource}",
               file=sys.stderr)
         return 2
-    serve.run_http(build_gateway(config, auth=AuthConfig(args.auth, url)), args.host, args.port)
+    secret, http = gateway_secret(), httpx.Client(timeout=10)
+
+    def exchange(subject_token: str, upstream_url: str) -> tuple[str, float]:
+        return exchange_token(http, args.auth, subject_token, upstream_url, secret)
+
+    serve.run_http(proxy.build_gateway(config, auth=AuthConfig(args.auth, url), exchange=exchange),
+                   args.host, args.port)
+    return 0
+
+
+def _gateway_audit(args: argparse.Namespace) -> int:
+    from tooly.gateway.store import gateway_store
+
+    for e in reversed(gateway_store().recent(args.limit)):
+        print(f"{time.strftime('%H:%M:%S', time.localtime(e.at))}  {e.subject or '-':4} {e.team or '-':10} "
+              f"{e.tool:22} {e.outcome:14} {e.duration_ms:7.1f} ms {e.result_chars:6} chars  {e.arguments}")
     return 0
 
 
@@ -126,7 +144,10 @@ def _auth_server(args: argparse.Namespace) -> int:
     issuer = f"http://127.0.0.1:{args.port}"
     resources = args.resource or DEFAULT_RESOURCES
     print(f"auth server at {issuer}, issuing tokens for: {', '.join(resources)}", flush=True)
-    uvicorn.run(build_auth_app(TokenSigner(signing_key()), issuer, resources, ttl_s=args.ttl),
+    from tooly.auth.tokens import gateway_secret
+    app = build_auth_app(TokenSigner(signing_key()), issuer, resources, ttl_s=args.ttl,
+                         gateway_resource=GATEWAY_RESOURCE, gateway_secret=gateway_secret())
+    uvicorn.run(app,
                 host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
@@ -184,6 +205,9 @@ def build_parser() -> argparse.ArgumentParser:
     gserve.add_argument("--port", type=int, default=8010)
     gserve.add_argument("--auth", required=True, help="the authorization server, e.g. http://127.0.0.1:8000")
     gserve.set_defaults(func=_gateway_serve)
+    gaudit = gsub.add_parser("audit", help="show the gateway's most recent calls")
+    gaudit.add_argument("--limit", type=int, default=20)
+    gaudit.set_defaults(func=_gateway_audit)
 
     auth = sub.add_parser("auth-server", help="run the lab's local OAuth server")
     auth.add_argument("--port", type=int, default=8000)

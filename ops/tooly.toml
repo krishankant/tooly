@@ -21,6 +21,14 @@ url = "http://127.0.0.1:8004/mcp"
 users = ["sam"]
 tools = ["orders.*", "tickets.*", "docs.*", "inventory.*"]
 
+[teams.support.limits]                   # chapter 12: calls per minute
+calls_per_minute = 120
+per_tool = { "orders.issue_refund" = 5 }
+
 [teams.storefront]
 users = ["ana", "ben"]
 tools = ["orders.lookup_order", "orders.list_orders", "docs.*", "inventory.*"]
+
+[teams.storefront.limits]
+calls_per_minute = 60
+per_tool = { "inventory.search" = 20 }

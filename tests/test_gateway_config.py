@@ -77,3 +77,23 @@ TEAM = Team("t", frozenset({"u"}), ("orders.*", "docs.search_policies"), Limits(
 ])
 def test_allowed_patterns(name, expected):
     assert allowed(TEAM, name) is expected
+
+
+@pytest.mark.parametrize("value", ["0", "-1", '"5"', "1.5", '""'])
+@pytest.mark.parametrize("where", ["calls_per_minute = {v}", 'per_tool = {{ "orders.lookup_order" = {v} }}'])
+def test_bad_limits_are_errors(tmp_path, value, where):
+    text = BASE + "[teams.support.limits]\n" + where.format(v=value) + "\n"
+    with pytest.raises(ConfigError, match=r"teams\.support\.limits"):
+        load_config(write(tmp_path, text))
+
+
+def test_good_limits_load(tmp_path):
+    text = BASE + '[teams.support.limits]\ncalls_per_minute = 60\nper_tool = { "orders.lookup_order" = 5 }\n'
+    limits = load_config(write(tmp_path, text)).teams["support"].limits
+    assert (limits.calls_per_minute, limits.per_tool) == (60, {"orders.lookup_order": 5})
+
+
+def test_per_tool_limit_must_name_an_allowed_tool(tmp_path):
+    text = BASE + '[teams.support.limits]\nper_tool = { "docs.search_policies" = 5 }\n'
+    with pytest.raises(ConfigError, match=r"teams\.support\.limits"):
+        load_config(write(tmp_path, text))

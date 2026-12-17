@@ -113,3 +113,53 @@ def test_gateway_serve_refuses_a_port_that_is_not_its_resource(monkeypatch, caps
     assert main(["gateway", "serve", "--config", "ops/tooly.toml", "--port", "9999",
                  "--auth", "http://127.0.0.1:8000"]) == 2
     assert started == [] and "resource" in capsys.readouterr().err
+
+
+def test_auth_server_lets_the_gateway_exchange(monkeypatch, tmp_path):
+    import uvicorn
+    from starlette.testclient import TestClient
+    from tooly.auth.tokens import gateway_secret
+    from tooly.cli import main
+    apps = []
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    monkeypatch.setattr(uvicorn, "run", lambda app, **k: apps.append(app))
+    assert main(["auth-server"]) == 0
+    reply = TestClient(apps[0]).post("/token", data={"grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                                     "client_id": "tooly-gateway", "client_secret": gateway_secret()})
+    assert reply.json()["error"] == "invalid_request"      # the grant is on: it got as far as the subject token
+
+
+def test_gateway_serve_exchanges_tokens(monkeypatch, tmp_path):
+    import tooly.gateway.proxy
+    import tooly.serve
+    from tooly.cli import main
+    built = []
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    monkeypatch.setattr(tooly.serve, "run_http", lambda *a, **k: None)
+    real = tooly.gateway.proxy.build_gateway
+    monkeypatch.setattr(tooly.gateway.proxy, "build_gateway", lambda *a, **k: built.append(k) or real(*a, **k))
+    assert main(["gateway", "serve", "--auth", "http://127.0.0.1:8000"]) == 0
+    assert callable(built[0]["exchange"])
+
+
+def test_gateway_audit_prints_recent_rows(monkeypatch, tmp_path, capsys):
+    from tooly.cli import main
+    from tooly.gateway.store import AuditEntry, gateway_store
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    gateway_store().record(AuditEntry(1797500000.0, "ana", "storefront", "inventory.search", '{"text": "tent"}',
+                                      "ok", 12.3, 40, "abc"))
+    assert main(["gateway", "audit"]) == 0
+    out = capsys.readouterr().out
+    assert "ana" in out and "storefront" in out and "inventory.search" in out and "ok" in out and '"tent"' in out
+
+
+def test_tooly_trace_writes_spans(monkeypatch, tmp_path):
+    from opentelemetry import trace
+    from tooly.gateway.tracing import read_spans
+    from tooly.serve import maybe_trace
+    monkeypatch.setenv("TOOLY_VAR", str(tmp_path))
+    monkeypatch.setenv("TOOLY_TRACE", "1")
+    maybe_trace("cli-test")
+    with trace.get_tracer("t").start_as_current_span("hello"):
+        pass
+    assert any(s["name"] == "hello" for s in read_spans(tmp_path / "traces.jsonl"))

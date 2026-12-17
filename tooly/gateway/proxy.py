@@ -10,20 +10,30 @@ tool's name, description and input schema exactly as the upstream wrote them, wh
 
 from __future__ import annotations
 
+import json
+import math
+import time
 from contextlib import AbstractAsyncContextManager
 from typing import Any, Callable
 
+import anyio
 from mcp import Client, StdioServerParameters, types
 from mcp.client.stdio import get_default_environment
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.lowlevel import Server
 
+from opentelemetry import trace
+
 from tooly.agent.mcp_tools import http_client_params
 from tooly.auth.verifier import AuthConfig, server_auth_kwargs
+
 from tooly.gateway.config import GatewayConfig, Team, Upstream, allowed, team_of
+from tooly.gateway.store import AuditEntry, GatewayStore, gateway_store
 
 # (upstream, bearer token to send it or None, whether the end client can answer questions) -> a client
 Connect = Callable[[Upstream, str | None, bool], AbstractAsyncContextManager[Client]]
+# (the caller's token for the gateway, an upstream's URL) -> (a token for that upstream, when it expires)
+Exchange = Callable[[str, str], tuple[str, float]]
 
 
 async def _never_answer(context, params):
@@ -73,48 +83,132 @@ class Gateway(Server):
         return super().streamable_http_app(**{**self._auth_kwargs, **kwargs})
 
 
+def _text_of(result: types.CallToolResult) -> str:
+    return "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
+
+
+def _capped(result: types.CallToolResult, limit: int) -> types.CallToolResult:
+    """Cut a long result, and say so: the model should know it didn't see everything."""
+    full = _text_of(result)
+    if len(full) <= limit:
+        return result
+    cut = full[:limit] + f"\n[truncated by the gateway: {limit} of {len(full)} characters]"
+    structured = result.structured_content
+    if structured is not None and structured != {"result": full}:
+        # Structured data (rows, objects) can't be cut without breaking it, and passing it on
+        # whole would skip the limit: refuse, and say how to get less.
+        return _error(f"the result ({len(full)} characters) is larger than the gateway's {limit}-character "
+                      f"limit and can't be cut safely; ask for less, for example with a narrower search")
+    return result.model_copy(update={"content": [types.TextContent(type="text", text=cut)],
+                                     "structured_content": None if structured is None else {"result": cut}})
+
+
+def _seconds(wait: float) -> int:
+    return math.ceil(round(wait, 3))
+
+
 def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
-                  auth: AuthConfig | None = None) -> Server:
-    def caller() -> tuple[str, Team | None]:
+                  auth: AuthConfig | None = None, store: GatewayStore | None = None,
+                  exchange: Exchange | None = None, clock: Callable[[], float] = time.time) -> Server:
+    """The gateway. `exchange` trades the caller's token for one upstream's token (chapter 12);
+    without it, upstreams are called with no token at all (chapter 11's confused deputy)."""
+    store = store or gateway_store()
+    tracer = trace.get_tracer("tooly.gateway")
+    upstream_tokens: dict[tuple[str, str], tuple[str, float]] = {}
+
+    def caller() -> tuple[str, Team | None, str | None]:
         token = get_access_token()
         subject = token.subject if token is not None and token.subject else ""
-        return subject, team_of(config, subject) if subject else None
+        return subject, team_of(config, subject) if subject else None, token.token if token else None
+
+    async def token_for(upstream: Upstream, subject: str, raw: str | None) -> str | None:
+        if exchange is None or upstream.url is None or raw is None:
+            return None
+        cached = upstream_tokens.get((subject, upstream.url))
+        if cached and cached[1] - 30 > time.time():      # reuse until 30 s before it expires
+            return cached[0]
+        token, expires_at = await anyio.to_thread.run_sync(exchange, raw, upstream.url)
+        upstream_tokens[(subject, upstream.url)] = (token, expires_at)
+        return token
 
     async def on_list_tools(ctx, params) -> types.ListToolsResult:
-        _, team = caller()
+        subject, team, raw = caller()
         tools: list[types.Tool] = []
         if team is None:
             return types.ListToolsResult(tools=tools)
         for upstream in config.upstreams.values():
             if not any(p.startswith(upstream.name + ".") for p in team.tools):
                 continue                                   # nothing of this upstream is allowed
-            async with connect(upstream, None, False) as client:
+            async with connect(upstream, await token_for(upstream, subject, raw), False) as client:
                 for tool in (await client.list_tools()).tools:
                     name = f"{upstream.name}.{tool.name}"
                     if allowed(team, name):
                         tools.append(tool.model_copy(update={"name": name}))
         return types.ListToolsResult(tools=tools)
 
-    async def on_call_tool(ctx, params: types.CallToolRequestParams):
-        subject, team = caller()
+    def over_limit(team: Team, name: str) -> str | None:
+        per_tool = team.limits.per_tool.get(name)
+        if per_tool is not None:
+            wait = store.take(f"tool:{team.name}:{name}", per_tool, clock())
+            if wait is not None:
+                return (f"rate limit: {team.name} may call {name} {per_tool} times a minute; "
+                        f"try again in {_seconds(wait)} s")
+        calls = team.limits.calls_per_minute
+        if calls is not None:
+            wait = store.take(f"team:{team.name}", calls, clock())
+            if wait is not None:
+                return f"rate limit: {team.name} may make {calls} calls a minute; try again in {_seconds(wait)} s"
+        return None
+
+    async def handle(ctx, params, subject: str, team: Team | None, raw: str | None):
+        """(result, audit outcome, characters of result text)"""
         name = params.name
         if team is None:
-            return _error(f"{subject or 'this caller'} is in no team, so may call no tools; ask an admin")
+            return _error(f"{subject or 'this caller'} is in no team, so may call no tools; ask an admin"), \
+                "not_allowed", 0
         # Checked on every round, including a retry that carries the user's answer.
         if not allowed(team, name):
-            return _error(f"{team.name} may not call {name}")
+            return _error(f"{team.name} may not call {name}"), "not_allowed", 0
         upstream_name, _, tool = name.partition(".")
         upstream = config.upstreams.get(upstream_name)
         if upstream is None or not tool:
-            return _error(f"{name} is not a tool of this gateway")
+            return _error(f"{name} is not a tool of this gateway"), "not_allowed", 0
+        if params.input_responses is None:                 # a retry finishes a call already counted
+            refusal = over_limit(team, name)
+            if refusal:
+                return _error(refusal), "rate_limited", 0
         try:
-            async with connect(upstream, None, _can_ask(ctx)) as client:
+            token = await token_for(upstream, subject, raw)
+            async with connect(upstream, token, _can_ask(ctx)) as client:
                 # An InputRequiredResult (a question for the user) is returned to the client
                 # unchanged; the client's retry brings the answer and the sealed state back here.
-                return await client.session.call_tool(
+                result = await client.session.call_tool(
                     tool, params.arguments, input_responses=params.input_responses,
                     request_state=params.request_state, allow_input_required=True)
         except Exception as e:
-            return _error(f"{name} failed upstream: {_root_cause(e)}")
+            return _error(f"{name} failed upstream: {_root_cause(e)}"), "upstream_error", 0
+        if isinstance(result, types.InputRequiredResult):
+            return result, "input_required", 0
+        chars = len(_text_of(result))
+        result = _capped(result, config.max_result_chars)
+        return result, "tool_error" if result.is_error else "ok", chars
+
+    async def on_call_tool(ctx, params: types.CallToolRequestParams):
+        subject, team, raw = caller()
+        started = time.perf_counter()
+        outcome, chars = "upstream_error", 0               # what's recorded if the call is cancelled
+        with tracer.start_as_current_span(f"gateway tools/call {params.name}") as span:
+            try:
+                result, outcome, chars = await handle(ctx, params, subject, team, raw)
+                return result
+            finally:
+                team_name = team.name if team else ""
+                span.set_attributes({"tooly.subject": subject, "tooly.team": team_name, "tooly.outcome": outcome})
+                context = span.get_span_context()
+                store.record(AuditEntry(
+                    at=clock(), subject=subject, team=team_name, tool=params.name,
+                    arguments=json.dumps(params.arguments or {}), outcome=outcome,
+                    duration_ms=(time.perf_counter() - started) * 1000, result_chars=chars,
+                    trace_id=format(context.trace_id, "032x") if context.is_valid else ""))
 
     return Gateway(auth, on_list_tools=on_list_tools, on_call_tool=on_call_tool)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import secrets
 import time
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
+from tooly.auth.exchange import ACCESS_TOKEN_TYPE, EXCHANGE_GRANT, GATEWAY_CLIENT_ID
 from tooly.auth.tokens import TokenSigner
 from tooly.auth.users import CLIENTS, USERS
 
@@ -49,8 +51,13 @@ def _s256(verifier: str) -> str:
 
 
 def build_auth_app(signer: TokenSigner, issuer: str, resources: list[str],
-                   now: Callable[[], float] = time.time, ttl_s: int = TOKEN_LIFETIME_S) -> Starlette:
-    """The auth server's web app. `resources` are the MCP servers it will issue tokens for."""
+                   now: Callable[[], float] = time.time, ttl_s: int = TOKEN_LIFETIME_S,
+                   gateway_resource: str | None = None, gateway_secret: str | None = None) -> Starlette:
+    """The auth server's web app. `resources` are the MCP servers it will issue tokens for.
+
+    With `gateway_resource` and `gateway_secret`, the gateway (client `tooly-gateway`) may trade
+    a user's token for the gateway for a token for one upstream (token exchange, RFC 8693).
+    """
     grants: dict[str, _Grant] = {}
 
     async def metadata(request: Request) -> JSONResponse:
@@ -59,7 +66,7 @@ def build_auth_app(signer: TokenSigner, issuer: str, resources: list[str],
             "authorization_endpoint": f"{issuer}/authorize",
             "token_endpoint": f"{issuer}/token",
             "response_types_supported": ["code"],
-            "grant_types_supported": ["authorization_code"],
+            "grant_types_supported": ["authorization_code"] + ([EXCHANGE_GRANT] if gateway_secret else []),
             "code_challenge_methods_supported": ["S256"],
             "scopes_supported": sorted({s for u in USERS.values() for s in u.allowed_scopes}),
         })
@@ -88,8 +95,28 @@ def build_auth_app(signer: TokenSigner, issuer: str, resources: list[str],
                               scopes, q["resource"], now())
         return RedirectResponse(f"{q['redirect_uri']}?{urlencode({'code': code})}", status_code=302)
 
+    def exchange(form) -> JSONResponse:
+        secret = str(form.get("client_secret", ""))
+        if form.get("client_id") != GATEWAY_CLIENT_ID or not hmac.compare_digest(
+                secret.encode(), str(gateway_secret).encode()):
+            return _error("invalid_client", "only the gateway, with its secret, may exchange tokens")
+        if form.get("subject_token_type") != ACCESS_TOKEN_TYPE or not form.get("subject_token"):
+            return _error("invalid_request", "subject_token (an access token) is required")
+        claims = signer.verify(str(form["subject_token"]), now())
+        if claims is None or claims.issuer != issuer or claims.resource != gateway_resource:
+            return _error("invalid_grant", "subject_token is not a valid, unexpired token for the gateway")
+        resource = form.get("resource")
+        if resource not in resources or resource == gateway_resource:
+            return _error("invalid_target", "this server does not issue tokens for that resource")
+        lifetime = min(ttl_s, int(claims.expires_at - now()))   # never outlives the user's token
+        access_token = signer.issue(claims.subject, claims.scopes, str(resource), lifetime, now(), issuer=issuer)
+        return JSONResponse({"access_token": access_token, "issued_token_type": ACCESS_TOKEN_TYPE,
+                             "token_type": "Bearer", "expires_in": lifetime, "scope": " ".join(claims.scopes)})
+
     async def token(request: Request) -> JSONResponse:
         form = await request.form()
+        if form.get("grant_type") == EXCHANGE_GRANT and gateway_secret and gateway_resource:
+            return exchange(form)
         if form.get("grant_type") != "authorization_code":
             return _error("unsupported_grant_type", "only authorization_code is supported")
         grant = grants.pop(str(form.get("code", "")), None)  # pop: a code works once
