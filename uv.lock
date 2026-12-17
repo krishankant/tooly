@@ -768,6 +768,8 @@ dependencies = [
     { name = "anyio" },
     { name = "httpx" },
     { name = "mcp" },
+    { name = "starlette" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -781,6 +783,8 @@ requires-dist = [
     { name = "anyio", specifier = ">=4.12" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "starlette", specifier = ">=0.48" },
+    { name = "uvicorn", specifier = ">=0.31" },
 ]
 
 [package.metadata.requires-dev]

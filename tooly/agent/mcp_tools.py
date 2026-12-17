@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 
 from mcp import Client, StdioServerParameters
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from tooly.agent.loop import ToolOutcome
 from tooly.agent.model import ToolSpec
@@ -17,6 +18,12 @@ from tooly.agent.model import ToolSpec
 def stdio_params(module: str) -> StdioServerParameters:
     """Start `python -m <module>` as a subprocess and talk MCP over its stdin and stdout."""
     return StdioServerParameters(command=sys.executable, args=["-m", module])
+
+
+def http_client_params(url: str, token: str | None = None):
+    """Connect to an MCP server over Streamable HTTP, sending `Authorization: Bearer <token>` if given."""
+    headers = {"Authorization": f"Bearer {token}"} if token else None
+    return streamable_http_client(url, http_client=create_mcp_http_client(headers=headers))
 
 
 class McpToolSet:

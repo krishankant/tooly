@@ -2,6 +2,8 @@
 
 Run it over stdio (an MCP client starts it as a subprocess):
     uv run python -m tooly.servers.orders
+or over HTTP:
+    uv run tooly serve orders --port 8001
 """
 
 from __future__ import annotations
@@ -15,12 +17,6 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from tooly.data import load_seed
 
-server = MCPServer(
-    "kestrel-orders",
-    instructions="Kestrel Outfitters' orders. Read-only: look orders up, never change them.",
-)
-
-
 def _orders() -> dict[str, dict]:
     return {o["order_id"]: o for o in load_seed()["orders"]}
 
@@ -33,7 +29,6 @@ def _describe(order: dict) -> str:
     return line
 
 
-@server.tool()
 def lookup_order(order_id: str) -> str:
     """Look up one Kestrel order by its id, for example K-1001. Returns items, total and status."""
     order = _orders().get(order_id.strip().upper())
@@ -64,7 +59,6 @@ def _read_cursor(cursor: str, key: str) -> int:
     return offset
 
 
-@server.tool()
 def list_orders(email: str, status: str | None = None, limit: int = 5, cursor: str | None = None) -> str:
     """List a customer's orders by their email address, oldest first, optionally only those with a
     status (processing, shipped or delivered). Returns at most `limit` orders; if there are more,
@@ -87,6 +81,19 @@ def list_orders(email: str, status: str | None = None, limit: int = 5, cursor: s
         lines.append(f"next_cursor: {_make_cursor(end, key)}")
     return "\n".join(lines)
 
+
+def build() -> MCPServer:
+    """A fresh orders server. stdio uses `server` below; HTTP serving builds its own."""
+    srv = MCPServer(
+        "kestrel-orders",
+        instructions="Kestrel Outfitters' orders. Read-only: look orders up, never change them.",
+    )
+    for tool in (lookup_order, list_orders):
+        srv.tool()(tool)
+    return srv
+
+
+server = build()
 
 if __name__ == "__main__":
     server.run()

@@ -17,34 +17,10 @@ from mcp.server.mcpserver.exceptions import ResourceError
 
 from tooly.data import policy_docs
 
-server = MCPServer("kestrel-docs", instructions="Kestrel Outfitters' customer policies (returns, shipping, ...).")
-
-
-def _register_static(stem: str) -> None:
-    @server.resource(f"kestrel://policies/{stem}", name=stem, mime_type="text/markdown",
-                     description=f"Kestrel's {stem} policy")
-    def read() -> str:
-        return policy_docs()[stem]
-
-
-for _stem in policy_docs():
-    _register_static(_stem)
-
-
-@server.resource("kestrel://policies/{stem}", name="policy", mime_type="text/markdown",
-                 description="Any Kestrel policy by name, for example kestrel://policies/returns")
-def policy(stem: str) -> str:
-    docs = policy_docs()
-    if stem not in docs:
-        raise ResourceError(f"no policy {stem!r}; policies: {', '.join(docs)}")
-    return docs[stem]
-
-
 def _words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-@server.tool()
 def search_policies(query: str, limit: int = 3) -> str:
     """Search Kestrel's policies (returns, shipping, warranty, sizing, ...). Returns the best
     matching policy names, best first, each with its first line that mentions the query."""
@@ -63,13 +39,40 @@ def search_policies(query: str, limit: int = 3) -> str:
     return "\n".join(lines)
 
 
-@server.prompt()
 def draft_refund_reply(order_id: str, reason: str) -> str:
     """Draft a polite reply to a customer asking for a refund, citing the returns policy."""
     return (f"A customer wants a refund for order {order_id}. Their reason: {reason}.\n"
             "Write a short, polite reply that says what happens next, and cite the returns policy below.\n\n"
             f"{policy_docs()['returns']}")
 
+
+def policy(stem: str) -> str:
+    docs = policy_docs()
+    if stem not in docs:
+        raise ResourceError(f"no policy {stem!r}; policies: {', '.join(docs)}")
+    return docs[stem]
+
+
+def _register_static(srv: MCPServer, stem: str) -> None:
+    @srv.resource(f"kestrel://policies/{stem}", name=stem, mime_type="text/markdown",
+                  description=f"Kestrel's {stem} policy")
+    def read() -> str:
+        return policy_docs()[stem]
+
+
+def build() -> MCPServer:
+    """A fresh docs server: every policy as a resource, a template, the search tool and the prompt."""
+    srv = MCPServer("kestrel-docs", instructions="Kestrel Outfitters' customer policies (returns, shipping, ...).")
+    for stem in policy_docs():
+        _register_static(srv, stem)
+    srv.resource("kestrel://policies/{stem}", name="policy", mime_type="text/markdown",
+                 description="Any Kestrel policy by name, for example kestrel://policies/returns")(policy)
+    srv.tool()(search_policies)
+    srv.prompt()(draft_refund_reply)
+    return srv
+
+
+server = build()
 
 if __name__ == "__main__":
     server.run()
