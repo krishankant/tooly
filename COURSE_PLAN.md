@@ -69,6 +69,8 @@ flowchart LR
 
 **Wording is a prompt; measure it.** Names, descriptions and errors are all the model knows about a tool. On this course's small model, clear wording took the right-tool rate from 13 in 20 to 20 in 20, and was cheaper per right answer despite longer descriptions. Keep results small with pages and a cursor tied to its query. → [05](concepts/05-tool-design.md)
 
+**Remote servers are stateless.** Over Streamable HTTP every message is one POST to one URL, and in 2026-07-28 each carries its own version and client details, so any copy of a server can answer it. Older clients still open sessions; the SDK's server speaks both. → [06](concepts/06-going-remote.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -79,7 +81,7 @@ flowchart LR
 | 03 | [Your first server](concepts/03-first-server.md) | the orders server; the agent uses it | ready |
 | 04 | [Resources and prompts](concepts/04-resources-and-prompts.md) | the docs server: three ways to reach a policy | ready |
 | 05 | [Designing tools models use well](concepts/05-tool-design.md) | error results, paging, a measured wording test | ready |
-| 06 | Going remote | Streamable HTTP, many clients, older versions | coming |
+| 06 | [Going remote](concepts/06-going-remote.md) | Streamable HTTP, many clients, older versions | ready |
 | 07 | Login | a local OAuth server; servers check tokens | coming |
 | 08 | Authorization inside the server | who may see which order | coming |
 | 09 | Write tools and human approval | a refund that waits for a yes | coming |

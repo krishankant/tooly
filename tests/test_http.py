@@ -75,3 +75,17 @@ async def test_http_client_params_connects(http_url):
     async with Client(http_client_params(http_url(orders.build()))) as client:
         names = [s.name for s in await McpToolSet(client).specs()]
     assert names == ["lookup_order", "list_orders", "issue_refund"]
+
+
+async def test_foreign_origin_is_403(http_url):
+    """The spec: servers MUST validate Origin, to stop websites reaching local servers (DNS rebinding)."""
+    url = http_url(orders.build())
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": META}}
+    headers = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2026-07-28",
+               "Mcp-Method": "tools/list"}
+    async with httpx.AsyncClient() as http:
+        foreign = await http.post(url, json=body, headers={**headers, "Origin": "http://evil.example"})
+        local = await http.post(url, json=body, headers={**headers, "Origin": "http://127.0.0.1:8001"})
+        none = await http.post(url, json=body, headers=headers)
+    assert foreign.status_code == 403
+    assert local.status_code == 200 and none.status_code == 200
