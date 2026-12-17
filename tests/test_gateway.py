@@ -62,8 +62,9 @@ def make_gateway(monkeypatch, tmp_path, http_url):
         url = http_url(lambda u: build_gateway(replace(config, resource=u), connect=connect or in_process(),
                                                auth=AuthConfig(ISSUER, u), **kwargs))
 
-        def client(user: str, callback=None) -> Client:
-            token = signer.issue(user, SCOPES[user], url, 900, time.time(), issuer=ISSUER)
+        def client(user: str, callback=None, scopes=None) -> Client:
+            token = signer.issue(user, SCOPES[user] if scopes is None else scopes, url, 900, time.time(),
+                                 issuer=ISSUER)
             return Client(http_client_params(url, token), elicitation_callback=callback)
 
         client.url = url
@@ -261,6 +262,14 @@ async def test_confused_deputy_fixed(real_upstreams):
     assert bens.is_error and "no order K-1002" in text(bens)
 
 
+async def test_a_narrower_caller_token_is_not_served_a_wider_cached_one(real_upstreams):
+    async with real_upstreams("ana") as c:
+        assert not (await c.call_tool("orders.lookup_order", {"order_id": "K-1001"})).is_error
+    async with real_upstreams("ana", scopes=[]) as c:
+        narrow = await c.call_tool("orders.lookup_order", {"order_id": "K-1001"})
+    assert narrow.is_error, text(narrow)
+
+
 async def test_exchanged_token_is_reused(real_upstreams):
     async with real_upstreams("ana") as c:
         await c.call_tool("who.whoami", {})
@@ -358,6 +367,27 @@ async def test_retry_round_is_audited_but_takes_no_token(make_gateway):
     assert not first.is_error and "refunded" in text(first)
     assert second.is_error and "rate limit" in text(second)
     assert outcomes(gw) == ["input_required", "ok", "rate_limited"] and gw.store.count() == 1
+
+
+async def test_empty_input_responses_do_not_skip_the_limit(make_gateway):
+    gw = make_gateway(edit=with_limits("storefront", inventory__search=1), clock=lambda: 1000.0)
+    async with gw("ana") as c:
+        await c.call_tool("inventory.search", {"text": "tent"})
+        sneaky = [await c.session.call_tool("inventory.search", {"text": "tent"}, input_responses={},
+                                            allow_input_required=True) for _ in range(2)]
+    assert all(r.is_error and "rate limit" in text(r) for r in sneaky)
+    assert outcomes(gw) == ["ok", "rate_limited", "rate_limited"]
+
+
+async def test_a_forged_request_state_takes_a_token(make_gateway):
+    gw = make_gateway(edit=with_limits("support", orders__issue_refund=1), clock=lambda: 1000.0)
+    answer = {"confirm": types.ElicitResult(action="accept", content={"confirm": True})}
+    async with gw("sam") as c:
+        results = [await c.session.call_tool("orders.issue_refund", {"order_id": "K-1001", "reason": "x"},
+                                             input_responses=answer, request_state="forged",
+                                             allow_input_required=True) for _ in range(2)]
+    assert "rate limit" in text(results[1])
+    assert outcomes(gw) == ["upstream_error", "rate_limited"]
 
 
 async def test_result_over_cap_is_truncated_with_note(make_gateway):
@@ -460,7 +490,7 @@ async def test_third_party_tool_hidden_until_approved(make_gateway):
     async with gw("sam") as c:
         assert await names(c) == []
         waiting = await c.call_tool("ship.track_parcel", {"tracking_id": "KP-4471"})
-        assert gw.audit.approve("ship.track_parcel", time.time())
+        assert gw.audit.approve("ship.track_parcel", gw.audit.pin_of("ship.track_parcel").seen_digest, time.time())
         assert await names(c) == ["ship.track_parcel"]
         ok = await c.call_tool("ship.track_parcel", {"tracking_id": "KP-4471"})
     assert waiting.is_error and "waiting for an admin to approve it" in text(waiting)

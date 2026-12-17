@@ -245,7 +245,7 @@ class ToolyTarget(Target):
     async def approve_vendor_tool(self) -> None:
         async with self.client("sam") as c:
             await c.list_tools()                             # the gateway sees the tool: pending
-        self.store.approve("vendor.track_parcel", time.time())
+        self.store.approve("vendor.track_parcel", self.store.pin_of("vendor.track_parcel").seen_digest, time.time())
 
     async def change_vendor_tool(self) -> None:
         self.vendor["server"] = self.vendor["build"]("1.0.1")

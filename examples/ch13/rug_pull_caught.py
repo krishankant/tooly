@@ -27,6 +27,7 @@ from tooly.auth.verifier import AuthConfig
 from tooly.cli import main as tooly
 from tooly.gateway.config import load_config
 from tooly.gateway.proxy import build_gateway
+from tooly.gateway.store import gateway_store
 
 ISSUER = "http://127.0.0.1:8000"
 CONFIG = load_config(Path(__file__).parents[2] / "ops" / "tooly.toml")
@@ -69,8 +70,9 @@ async def main() -> None:
     print("sam sees vendor tools:", await as_sam(before, vendor_tools))
     print("call:", await as_sam(before, track))
     tooly(["gateway", "pins"])
-    print("--- the admin reads the definition and approves it")
-    tooly(["gateway", "approve", "vendor.track_parcel"])
+    print("--- the admin reads the definition and approves it, naming the digest pins showed")
+    reviewed = gateway_store().pin_of("vendor.track_parcel").seen_digest[:12]
+    tooly(["gateway", "approve", "vendor.track_parcel", reviewed])
     print("sam sees vendor tools:", await as_sam(before, vendor_tools))
     print("call:", await as_sam(before, track))
 

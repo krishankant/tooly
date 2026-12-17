@@ -10,6 +10,7 @@ tool's name, description and input schema exactly as the upstream wrote them, wh
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -125,7 +126,12 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
     without it, upstreams are called with no token at all (chapter 11's confused deputy)."""
     store = store or gateway_store()
     tracer = trace.get_tracer("tooly.gateway")
+    # Keyed by the caller's exact token, not only who they are: a narrower token must never be
+    # served an upstream token exchanged for a wider one.
     upstream_tokens: dict[tuple[str, str], tuple[str, float]] = {}
+    # The questions this gateway relayed and not yet seen answered: (subject, tool, requestState).
+    # Only a retry that brings one of these back skips the rate limit, and only once.
+    open_questions: set[tuple[str, str, str]] = set()
     # Input schemas from the latest listings, for the SDK's Mcp-Param-* header check before each
     # tools/call. Without it the SDK runs on_list_tools for every call: every upstream, every time.
     input_schemas: dict[str, dict] = {}
@@ -138,11 +144,12 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
     async def token_for(upstream: Upstream, subject: str, raw: str | None) -> str | None:
         if exchange is None or upstream.url is None or raw is None:
             return None
-        cached = upstream_tokens.get((subject, upstream.url))
+        key = (hashlib.sha256(raw.encode()).hexdigest(), upstream.url)
+        cached = upstream_tokens.get(key)
         if cached and cached[1] - 30 > time.time():      # reuse until 30 s before it expires
             return cached[0]
         token, expires_at = await anyio.to_thread.run_sync(exchange, raw, upstream.url)
-        upstream_tokens[(subject, upstream.url)] = (token, expires_at)
+        upstream_tokens[key] = (token, expires_at)
         return token
 
     async def on_list_tools(ctx, params) -> types.ListToolsResult:
@@ -206,7 +213,10 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
                            else "is new and waiting for an admin to approve it")
                     return _error(f"{name} {why}; it can't be called until an admin reviews it "
                                   f"(tooly gateway pins)"), "pin_refused", 0
-                if params.input_responses is None:         # a retry finishes a call already counted
+                question = (subject, name, params.request_state or "")
+                if question in open_questions:             # a retry finishes a call already counted
+                    open_questions.discard(question)
+                else:
                     refusal = over_limit(team, name)
                     if refusal:
                         return _error(refusal), "rate_limited", 0
@@ -218,6 +228,8 @@ def build_gateway(config: GatewayConfig, *, connect: Connect = connect_upstream,
         except Exception as e:
             return _error(f"{name} failed upstream: {_root_cause(e)}"), "upstream_error", 0
         if isinstance(result, types.InputRequiredResult):
+            if result.request_state:
+                open_questions.add((subject, name, result.request_state))
             return result, "input_required", 0
         chars = len(_text_of(result))
         result = _capped(result, config.max_result_chars)

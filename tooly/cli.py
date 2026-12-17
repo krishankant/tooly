@@ -139,23 +139,34 @@ def _compat(args: argparse.Namespace) -> int:
 
 
 def _gateway_pins(args: argparse.Namespace) -> int:
+    import difflib
+
     from tooly.gateway.store import gateway_store
 
     for pin in gateway_store().pins():
-        print(f"{pin.state:9} {pin.name}")
-        if pin.state == "changed":
-            for sign, text in (("-", pin.description), ("+", pin.seen_description)):
-                print("\n".join(f"    {sign} {line}" for line in text.splitlines() or [""]))
+        print(f"{pin.state:9} {pin.name}" + ("" if pin.state == "approved" else f"  now {pin.seen_digest[:12]}"))
+        if pin.state == "changed":                         # what changed since the approved definition
+            diff = difflib.unified_diff(pin.definition.splitlines(), pin.seen_definition.splitlines(),
+                                        lineterm="", n=2)
+            print("\n".join(f"    {line}" for line in list(diff)[2:]))
+        elif pin.state == "pending":                       # nothing approved yet: the whole definition
+            print("\n".join(f"    {line}" for line in pin.seen_definition.splitlines()))
     return 0
 
 
 def _gateway_approve(args: argparse.Namespace) -> int:
     from tooly.gateway.store import gateway_store
 
-    if not gateway_store().approve(args.name, time.time()):
+    store = gateway_store()
+    pin = store.pin_of(args.name)
+    if pin is None:
         print(f"no pin named {args.name}; see tooly gateway pins", file=sys.stderr)
         return 1
-    print(f"approved {args.name} as the upstream shows it now")
+    if not store.approve(args.name, args.digest, time.time()):
+        print(f"{args.name} changed again since {args.digest} (it is now {pin.seen_digest[:12]}); "
+              f"review it again with tooly gateway pins", file=sys.stderr)
+        return 1
+    print(f"approved {args.name} as {pin.seen_digest[:12]}")
     return 0
 
 
@@ -244,8 +255,9 @@ def build_parser() -> argparse.ArgumentParser:
     gserve.set_defaults(func=_gateway_serve)
     gpins = gsub.add_parser("pins", help="list pinned tool definitions: approved, pending or changed")
     gpins.set_defaults(func=_gateway_pins)
-    gapprove = gsub.add_parser("approve", help="approve one tool as its upstream shows it now")
+    gapprove = gsub.add_parser("approve", help="approve one tool, as the definition you reviewed")
     gapprove.add_argument("name", help="upstream.tool, as tooly gateway pins lists it")
+    gapprove.add_argument("digest", help="the digest after 'now' in tooly gateway pins: the definition you reviewed")
     gapprove.set_defaults(func=_gateway_approve)
     gaudit = gsub.add_parser("audit", help="show the gateway's most recent calls")
     gaudit.add_argument("--limit", type=int, default=20)
