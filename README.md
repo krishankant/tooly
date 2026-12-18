@@ -2,7 +2,7 @@
 
 A course on **building MCP servers and running them safely**. You build the tools of Kestrel Outfitters, an invented outdoor shop, as MCP servers, connect an agent to them, then add login, human approval and a gateway that every tool call goes through.
 
-**Start here: [the course plan](COURSE_PLAN.md).**
+**Start here: [the course plan](COURSE_PLAN.md).** Or read the whole course as a website: <https://krishankant.github.io/tooly/>
 
 | Path | What it is |
 | --- | --- |
