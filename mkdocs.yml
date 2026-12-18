@@ -1,0 +1,70 @@
+site_name: tooly
+site_description: "A course on MCP: tools, servers, login and authorization, attacks, and a gateway built from scratch, then compared with LiteLLM."
+site_url: https://krishankant.github.io/tooly/
+repo_url: https://github.com/krishankant/tooly
+repo_name: krishankant/tooly
+edit_uri: edit/main/
+docs_dir: site
+site_dir: _site
+strict: true
+# site/ is symlinks; watch the real folders so `mkdocs serve` rebuilds on edits
+watch: [README.md, COURSE_PLAN.md, concepts]
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: amber
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: amber
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+
+extra_css: [stylesheets/extra.css]
+hooks: [site_hooks/links.py]
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: README.md
+  - Course plan: COURSE_PLAN.md
+  - Concepts:
+      - "00 · Why tools need a protocol": concepts/00-why-a-protocol.md
+      - "01 · Tool calling in one chapter": concepts/01-tool-calling.md
+      - "02 · MCP on the wire": concepts/02-mcp-on-the-wire.md
+      - "03 · Your first server": concepts/03-first-server.md
+      - "04 · Resources and prompts": concepts/04-resources-and-prompts.md
+      - "05 · Designing tools models use well": concepts/05-tool-design.md
+      - "06 · Going remote": concepts/06-going-remote.md
+      - "07 · Login": concepts/07-login.md
+      - "08 · Authorization inside the server": concepts/08-authorization.md
+      - "09 · Write tools and human approval": concepts/09-write-tools.md
+      - "10 · When tools attack": concepts/10-when-tools-attack.md
+      - "11 · A gateway: one front door for many servers": concepts/11-gateway-front-door.md
+      - "12 · The gateway watches and limits": concepts/12-gateway-watching-limiting.md
+      - "13 · Trusting other people's servers": concepts/13-trusting-servers.md
+      - "14 · Publishing a server for strangers": concepts/14-publishing.md
+      - "15 · Capstone: the same six tests against two gateways": concepts/15-capstone.md
